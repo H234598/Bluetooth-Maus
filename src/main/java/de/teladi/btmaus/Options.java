@@ -14,7 +14,7 @@ import java.util.*;
 public final class Options extends Activity {
     private Spinner target;
     private Switch enable;
-    private Button pair;
+    private Button pair, discover;
     private TextView status;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
     private boolean rendering;
@@ -41,6 +41,14 @@ public final class Options extends Activity {
         pair.setText("Bluetooth-Einstellungen");
         pair.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         box.addView(pair);
+        discover = new Button(this);
+        discover.setText("Als Bluetooth-Maus koppeln");
+        discover.setOnClickListener(v -> {
+            if (!MouseService.active) startForegroundService(new Intent(this, MouseService.class));
+            else if (MouseService.pairingReady) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120));
+        });
+        box.addView(discover);
         target = new Spinner(this);
         target.setContentDescription("Gekoppeltes Zielgerät");
         box.addView(target);
@@ -60,9 +68,9 @@ public final class Options extends Activity {
                 startForegroundService(service.putExtra("address", peer.getAddress()));
             } else if (!checked) startService(service.setAction(MouseService.STOP));
         });
-        if (Build.VERSION.SDK_INT >= 31 && !permitted()) requestPermissions(
-            Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS}
-                : new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1);
+        if (Build.VERSION.SDK_INT >= 31 && (!permitted() || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED)) requestPermissions(
+            Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.POST_NOTIFICATIONS}
+                : new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE}, 1);
     }
     private boolean permitted() {
         return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
@@ -84,13 +92,16 @@ public final class Options extends Activity {
     }
     private void render() {
         rendering = true;
-        boolean active = MouseService.active;
+        boolean active = MouseService.active && !MouseService.preparing;
+        discover.setEnabled(!active && permitted() && (Build.VERSION.SDK_INT < 31 ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED));
+        discover.setText(MouseService.pairingReady ? "Für Zielgeräte sichtbar machen" : "Als Bluetooth-Maus koppeln");
         enable.setChecked(active);
-        enable.setEnabled(active || !devices.isEmpty());
+        enable.setEnabled(active || (!devices.isEmpty() && (!MouseService.preparing || MouseService.pairingReady)));
         target.setEnabled(!active);
         pair.setEnabled(!active);
         status.setText(!permitted() ? "Bitte in den App-Berechtigungen Geräte in der Nähe erlauben."
-            : devices.isEmpty() ? "Bluetooth einschalten und ein Zielgerät koppeln." : MouseService.status);
+            : !MouseService.preparing && devices.isEmpty() ? "Bluetooth einschalten und ein Zielgerät koppeln." : MouseService.status);
         rendering = false;
     }
     @Override protected void onResume() {

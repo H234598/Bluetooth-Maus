@@ -8,7 +8,7 @@ import java.util.Random;
 
 public final class MouseService extends Service {
     static final String STOP = "stop", CHANNEL = "maustest";
-    static boolean active;
+    static boolean active, pairingReady, preparing;
     static String status = "Test ausgeschaltet.";
     static Runnable refresh;
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -43,7 +43,14 @@ public final class MouseService extends Service {
             finishTest("Test ausgeschaltet.");
             return START_NOT_STICKY;
         }
-        if (active) return START_NOT_STICKY;
+        if (active) {
+            if (pairingReady && intent.hasExtra("address")) {
+                preparing = false;
+                pairingReady = false;
+                connectSelected(intent.getStringExtra("address"));
+            }
+            return START_NOT_STICKY;
+        }
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, "Laufender Test", NotificationManager.IMPORTANCE_LOW));
         startForeground(1, notification());
@@ -54,12 +61,9 @@ public final class MouseService extends Service {
                 finishTest("Bluetooth einschalten und erneut starten.");
                 return START_NOT_STICKY;
             }
-            peer = adapter.getRemoteDevice(intent.getStringExtra("address"));
-            if (peer.getBondState() != BluetoothDevice.BOND_BONDED) {
-                finishTest("Bitte das Zielgerät zuerst koppeln.");
-                return START_NOT_STICKY;
-            }
-            display("Verbinde mit " + peer.getName() + " …");
+            preparing = !intent.hasExtra("address");
+            if (!preparing) peer = adapter.getRemoteDevice(intent.getStringExtra("address"));
+            display("Registriere Bluetooth-Maus …");
             timer.postDelayed(timeout, 45_000);
             if (!adapter.getProfileProxy(this, listener, BluetoothProfile.HID_DEVICE))
                 finishTest("HID-Geräteprofil auf diesem Sender nicht verfügbar.");
@@ -69,6 +73,19 @@ public final class MouseService extends Service {
         return START_NOT_STICKY;
     }
 
+    private void connectSelected(String address) {
+        peer = adapter.getRemoteDevice(address);
+        if (peer.getBondState() != BluetoothDevice.BOND_BONDED) {
+            finishTest("Bitte das Zielgerät zuerst koppeln.");
+            return;
+        }
+        display("Verbinde mit " + peer.getName() + " …");
+        timer.removeCallbacks(timeout);
+        timer.postDelayed(timeout, 45_000);
+        if (hid.getConnectionState(peer) == BluetoothProfile.STATE_CONNECTED) connected();
+        else hid.connect(peer);
+    }
+
     private final BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
             if (ending) { adapter.closeProfileProxy(profile, proxy); return; }
@@ -76,8 +93,8 @@ public final class MouseService extends Service {
             BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
                 "Bluetooth-Maustest", "Relative Maus", "Teladi",
                 BluetoothHidDevice.SUBCLASS1_MOUSE, MouseDescriptor.DESCRIPTOR);
-            if (!hid.registerApp(sdp, null, null, getMainExecutor(), callback))
-                finishTest("HID-Registrierung abgelehnt.");
+            // Actual registration is reported asynchronously, even on stacks returning false here.
+            hid.registerApp(sdp, null, null, getMainExecutor(), callback);
         }
         public void onServiceDisconnected(int profile) {
             hid = null;
@@ -89,17 +106,25 @@ public final class MouseService extends Service {
             if (ending || hid == null) return;
             registered = available;
             if (!available) { finishTest("HID-Registrierung beendet."); return; }
-            if (hid.getConnectionState(peer) == BluetoothProfile.STATE_CONNECTED) connected();
-            else if (!hid.connect(peer)) finishTest("Zielgerät für HID nicht erreichbar.");
+            if (preparing) {
+                pairingReady = true;
+                timer.removeCallbacks(timeout);
+                timer.postDelayed(timeout, 240_000);
+                display("Maus bereit. Jetzt am Ziel koppeln und hier das Ziel auswählen.");
+            } else connectSelected(peer.getAddress());
         }
         public void onConnectionStateChanged(BluetoothDevice device, int state) {
             if (ending || hid == null) return;
+            if (preparing) return;
             if (!device.equals(peer)) {
                 if (state == BluetoothProfile.STATE_CONNECTED) hid.disconnect(device);
                 return;
             }
             if (state == BluetoothProfile.STATE_CONNECTED && registered) connected();
-            else if (state == BluetoothProfile.STATE_DISCONNECTED) finishTest("Zielgerät getrennt. Test beendet.");
+            else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                if (linked) finishTest("Zielgerät getrennt. Test beendet.");
+                else display("Warte auf HID-Verbindung. Am Ziel Bluetooth-Maus verbinden.");
+            }
         }
         public void onSetProtocol(BluetoothDevice device, byte protocol) {
             if (device.equals(peer)) boot = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE;
@@ -155,6 +180,7 @@ public final class MouseService extends Service {
         ending = true;
         timer.removeCallbacksAndMessages(null);
         active = false;
+        preparing = pairingReady = false;
         display(message);
         stopSelf();
     }
