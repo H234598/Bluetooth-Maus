@@ -78,7 +78,11 @@ public final class Options extends Activity {
         boolean compactKeyboard = configuration.screenWidthDp >= 600 && configuration.screenHeightDp <= 420;
         LinearLayout actions = new LinearLayout(this);
         box.addView(actions);
-        showOptions = action(actions, "Optionen", v -> { optionsVisible = !optionsVisible; render(); });
+        showOptions = action(actions, "Optionen", v -> {
+            releaseInput();
+            optionsVisible = !optionsVisible;
+            render();
+        });
         stop = action(actions, "Trennen", v -> startService(new Intent(this, MouseService.class).setAction(MouseService.STOP)));
         settings = new LinearLayout(this);
         settings.setOrientation(LinearLayout.VERTICAL);
