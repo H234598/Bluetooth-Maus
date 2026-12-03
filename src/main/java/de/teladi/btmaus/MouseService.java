@@ -254,7 +254,7 @@ public final class MouseService extends Service {
         buttons = modifiers = key = 0;
         timer.removeCallbacks(timeout);
         timer.removeCallbacks(retry);
-        releaseInput();
+        sendNeutralInput();
         if (!ending) display(peer.getName() + " · " + role);
     }
 
@@ -304,10 +304,12 @@ public final class MouseService extends Service {
 
     void releaseInput() {
         buttons = modifiers = key = 0;
-        if (linked && !ending) {
-            if (role.mouse) send(mouseId(), mouseReport());
-            if (!ending && role.keyboard) send(keyboardId(), keyboard(0, 0));
-        }
+        if (linked && !ending) sendNeutralInput();
+    }
+
+    private void sendNeutralInput() {
+        if (role.mouse) send(mouseId(), mouseReport());
+        if (!ending && role.keyboard) send(keyboardId(), keyboard(0, 0));
     }
 
     void setTesting(boolean enabled) {
