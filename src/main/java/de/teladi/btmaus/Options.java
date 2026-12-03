@@ -5,12 +5,14 @@ import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -135,6 +137,15 @@ public final class Options extends Activity {
             }
         });
         discover = action(settings, "Kopplung vorbereiten", v -> {
+            if (needsConnectPermission() || !hasAdvertise()) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+                } catch (ActivityNotFoundException ignored) {
+                    status.setText("Öffne die App-Informationen in den Android-Einstellungen und erlaube „Geräte in der Nähe“.");
+                }
+                return;
+            }
             MouseService session = MouseService.session;
             if (session == null) startForegroundService(service());
             else if (session.pairingReady) {
@@ -240,6 +251,10 @@ public final class Options extends Activity {
         return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean needsConnectPermission() {
+        return bluetoothAccessDenied || !hasConnect();
+    }
+
     private boolean hasAdvertise() {
         return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED;
     }
@@ -296,11 +311,14 @@ public final class Options extends Activity {
         showOptions.setVisibility(linked ? View.VISIBLE : View.GONE);
         stop.setVisibility(session != null ? View.VISIBLE : View.GONE);
         role.setEnabled(session == null || linked || session.pairingReady);
+        boolean needsConnect = needsConnectPermission();
         boolean canSelect = bluetoothEnabled && (session == null || session.pairingReady);
+        boolean needsAdvertisePermission = canSelect && !hasAdvertise();
         target.setEnabled(canSelect);
         connect.setEnabled(canSelect && selectedDevice() != null);
-        discover.setEnabled(canSelect && hasAdvertise());
-        discover.setText(session != null && session.pairingReady ? "Für Zielgeräte sichtbar machen" : "Kopplung vorbereiten");
+        discover.setEnabled(canSelect || needsConnect);
+        if (needsConnect || needsAdvertisePermission) discover.setText("App-Berechtigungen öffnen");
+        else discover.setText(session != null && session.pairingReady ? "Für Zielgeräte sichtbar machen" : "Kopplung vorbereiten");
         catPaws.setVisibility(current.mouse ? View.VISIBLE : View.GONE);
         enable.setEnabled(linked && current.mouse);
         enable.setChecked(linked && session.testing);
@@ -309,9 +327,10 @@ public final class Options extends Activity {
         mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
         keyboard.setVisibility(linked && current.keyboard && (current != Role.COMBO || showKeyboard) ? View.VISIBLE : View.GONE);
         String connectionStatus = session == null ? MouseService.status : session.activityStatus();
-        if (bluetoothAccessDenied || !hasConnect()) connectionStatus = "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.";
+        if (needsConnect) connectionStatus = "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.";
         else if (bluetoothAdapter == null) connectionStatus = "Dieses Gerät hat keinen Bluetooth-Adapter.";
         else if (!bluetoothEnabled) connectionStatus = "Bluetooth einschalten, um ein Zielgerät zu verbinden.";
+        else if (needsAdvertisePermission) connectionStatus += " · Für Sichtbarkeit „Geräte in der Nähe“ erlauben.";
         status.setText(connectionStatus);
         rendering = false;
     }
