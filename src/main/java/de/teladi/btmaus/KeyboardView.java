@@ -11,6 +11,8 @@ final class KeyboardView extends LinearLayout {
     private final ArrayList<ToggleButton> modifiers = new ArrayList<>();
     private int activeModifiers;
     private Button pressed;
+    private int pressedPointer = -1;
+    private MouseService pressedSession;
 
     KeyboardView(Context context) {
         super(context);
@@ -45,6 +47,8 @@ final class KeyboardView extends LinearLayout {
     void reset() {
         if (pressed != null) pressed.setPressed(false);
         pressed = null;
+        pressedPointer = -1;
+        pressedSession = null;
         for (ToggleButton modifier : modifiers) modifier.setChecked(false);
         activeModifiers = 0;
     }
@@ -96,31 +100,40 @@ final class KeyboardView extends LinearLayout {
             }
             reset();
         });
-        button.setOnTouchListener((v, event) -> {
-            MouseService session = MouseService.session;
-            if (session == null) return false;
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    if (pressed == null) {
-                        pressed = button;
-                        button.setPressed(true);
-                        button.getParent().requestDisallowInterceptTouchEvent(true);
-                        session.key(activeModifiers | extraModifiers, usage);
-                    }
-                    break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (pressed == button) {
-                        button.setPressed(false);
-                        session.key(0, 0);
-                        reset();
-                    }
-                    break;
-                default:
-                    break;
-            }
-            return true;
-        });
+        button.setOnTouchListener((v, event) -> touchKey(button, usage, extraModifiers, event));
         configure(row, button);
+    }
+
+    private boolean touchKey(Button button, int usage, int extraModifiers, MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                MouseService session = MouseService.session;
+                if (session == null) return false;
+                if (pressed != null) break;
+                pressed = button;
+                pressedPointer = event.getPointerId(0);
+                pressedSession = session;
+                button.setPressed(true);
+                button.getParent().requestDisallowInterceptTouchEvent(true);
+                session.key(activeModifiers | extraModifiers, usage);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (pressedPointer == event.getPointerId(event.getActionIndex())) releaseKey(button);
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                releaseKey(button);
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    private void releaseKey(Button button) {
+        if (pressed != button) return;
+        MouseService session = pressedSession;
+        reset();
+        if (session != null && session == MouseService.session) session.key(0, 0);
     }
 }
