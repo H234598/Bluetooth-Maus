@@ -46,12 +46,26 @@ public final class Options extends Activity {
     private boolean bluetoothEnabled;
     private boolean bluetoothAccessDenied;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
+    private final HashMap<BluetoothDevice, String> deviceNames = new HashMap<>();
     private String targetWithoutDevices;
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
     private final BroadcastReceiver deviceChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (MouseService.isDeviceNameChange(intent.getAction()) && !devices.contains(MouseService.eventDevice(intent))) return;
-            populate();
+            if (!MouseService.isDeviceNameChange(intent.getAction())) {
+                populate();
+                return;
+            }
+            BluetoothDevice device = MouseService.eventDevice(intent);
+            String previous = deviceNames.get(device);
+            if (previous == null) return;
+            if (!hasConnect()) {
+                populate();
+                return;
+            }
+            String name = MouseService.deviceLabel(device);
+            if (name.equals(previous)) return;
+            deviceNames.put(device, name);
+            showTargets(targetAddress());
         }
     };
 
@@ -307,6 +321,7 @@ public final class Options extends Activity {
         if (target == null) return;
         String selectedAddress = targetAddress();
         devices.clear();
+        deviceNames.clear();
         bluetoothAccessDenied = false;
         try {
             bluetoothEnabled = hasConnect() && bluetoothAdapter != null && bluetoothAdapter.isEnabled();
@@ -316,10 +331,13 @@ public final class Options extends Activity {
             bluetoothAccessDenied = true;
         }
         targetWithoutDevices = bluetoothEnabled ? "" : selectedAddress;
-        HashMap<BluetoothDevice, String> names = new HashMap<>();
-        for (BluetoothDevice device : devices) names.put(device, MouseService.deviceLabel(device));
+        for (BluetoothDevice device : devices) deviceNames.put(device, MouseService.deviceLabel(device));
+        showTargets(selectedAddress);
+    }
+
+    private void showTargets(String selectedAddress) {
         Collator byName = Collator.getInstance(getResources().getConfiguration().getLocales().get(0));
-        devices.sort(Comparator.comparing((BluetoothDevice device) -> names.get(device), byName)
+        devices.sort(Comparator.comparing((BluetoothDevice device) -> deviceNames.get(device), byName)
             .thenComparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
         labels.add("Zielgerät auswählen …");
@@ -327,7 +345,7 @@ public final class Options extends Activity {
         for (BluetoothDevice device : devices) {
             String address = device.getAddress();
             if (address.equals(selectedAddress)) selected = labels.size();
-            String label = names.get(device);
+            String label = deviceNames.get(device);
             labels.add(label.equals(address) ? address : label + " · " + address);
         }
         target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
