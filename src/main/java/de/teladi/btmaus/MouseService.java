@@ -273,15 +273,16 @@ public final class MouseService extends Service {
     private static int clamp(int delta) { return Math.max(-127, Math.min(127, delta)); }
 
     void button(int mask, boolean down) {
-        if (linked && role.mouse && !ending) {
-            if (down && outstanding > 0) {
-                timer.removeCallbacks(returnMotion);
-                if (!returnSteps()) return;
-                schedule();
-            }
-            buttons = down ? buttons | mask : buttons & ~mask;
-            send(mouseId(), mouseReport());
+        if (!linked || !role.mouse || ending) return;
+        int nextButtons = down ? buttons | mask : buttons & ~mask;
+        if (nextButtons == buttons) return;
+        if (down && outstanding > 0) {
+            timer.removeCallbacks(returnMotion);
+            if (!returnSteps()) return;
+            schedule();
         }
+        buttons = nextButtons;
+        send(mouseId(), mouseReport());
     }
 
     void key(int modifiers, int usage) {
@@ -303,8 +304,12 @@ public final class MouseService extends Service {
     }
 
     void releaseInput() {
+        boolean releaseMouse = buttons != 0;
+        boolean releaseKeyboard = modifiers != 0 || key != 0;
         buttons = modifiers = key = 0;
-        if (linked && !ending) sendNeutralInput();
+        if (!linked || ending) return;
+        if (releaseMouse) send(mouseId(), mouseReport());
+        if (!ending && releaseKeyboard) send(keyboardId(), keyboard(0, 0));
     }
 
     private void sendNeutralInput() {
