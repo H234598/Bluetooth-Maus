@@ -169,18 +169,14 @@ public final class MouseService extends Service {
             }
             preparing = address == null;
             if (!preparing) peer = adapter.getRemoteDevice(address);
-            display("Registriere " + role + " …");
-            armTimeout(45_000);
+            display("Öffne Bluetooth-HID-Profil …");
+            armTimeout(45_000, "Android hat das Bluetooth-HID-Profil auf diesem Sender nicht bereitgestellt.");
             if (!adapter.getProfileProxy(this, listener, BluetoothProfile.HID_DEVICE))
                 stop("HID-Geräteprofil auf diesem Sender nicht verfügbar.");
         } catch (SecurityException | IllegalArgumentException e) {
             stop("Bluetooth-Berechtigung oder Zielgerät fehlt.");
         }
         return START_NOT_STICKY;
-    }
-
-    private void armTimeout(long duration) {
-        armTimeout(duration, "Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
     }
 
     private void armTimeout(long duration, String message) {
@@ -211,7 +207,7 @@ public final class MouseService extends Service {
             if (!peer.equals(device)) hid.disconnect(device);
         }
         display(connectingStatus());
-        armTimeout(45_000);
+        armTimeout(45_000, "Keine Bluetooth-Eingabeverbindung zum Ziel. Prüfe dort die Kopplung und versuche es erneut.");
         timer.removeCallbacks(checkConnection);
         connectAttempts = 0;
         checkConnection();
@@ -265,6 +261,7 @@ public final class MouseService extends Service {
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
             if (ending) { closeProfile(profile, proxy); return; }
             hid = (BluetoothHidDevice) proxy;
+            display("Registriere " + role + " …");
             register();
         }
         public void onServiceDisconnected(int profile) {
