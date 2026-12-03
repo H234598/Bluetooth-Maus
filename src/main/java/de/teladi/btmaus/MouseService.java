@@ -21,11 +21,12 @@ public final class MouseService extends Service {
     private final Motion motion = new Motion(new Random());
     private BluetoothAdapter adapter;
     private BluetoothHidDevice hid;
-    private BluetoothDevice peer;
+    private BluetoothDevice peer, bootPeer;
     private PowerManager.WakeLock wake;
-    private boolean registered, registrationRequested, ending, boot;
+    private boolean registered, registrationRequested, ending;
     private Role nextRole;
     private int buttons, modifiers, key, cycles;
+    private byte keyboardLeds;
     private final Runnable timeout = () -> stop("Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
     private final Runnable begin = this::beginCycle;
     private final Runnable returnMotion = this::finishCycle;
@@ -117,7 +118,8 @@ public final class MouseService extends Service {
     };
 
     private void register() {
-        boot = false;
+        bootPeer = null;
+        keyboardLeds = 0;
         registrationRequested = true;
         BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
             "Bluetooth-Eingabe · " + role, role.label, "Bluetooth-Maus",
@@ -153,7 +155,9 @@ public final class MouseService extends Service {
             } else selectPeer(peer.getAddress());
         }
         public void onConnectionStateChanged(BluetoothDevice device, int state) {
-            if (ending || hid == null || preparing || nextRole != null || !registered) return;
+            if (ending || hid == null || nextRole != null || !registered) return;
+            if (state == BluetoothProfile.STATE_DISCONNECTED && device.equals(bootPeer)) bootPeer = null;
+            if (preparing) return;
             if (!device.equals(peer)) {
                 if (state == BluetoothProfile.STATE_CONNECTED) hid.disconnect(device);
                 return;
@@ -165,7 +169,8 @@ public final class MouseService extends Service {
             }
         }
         public void onSetProtocol(BluetoothDevice device, byte protocol) {
-            if (device.equals(peer)) boot = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE;
+            if (protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE) bootPeer = device;
+            else if (device.equals(bootPeer)) bootPeer = null;
         }
         public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
             if (hid == null || ending) return;
@@ -177,13 +182,35 @@ public final class MouseService extends Service {
                     hid.replyReport(device, type, id, keyboard(modifiers, key)); return;
                 }
             }
+            if (device.equals(peer) && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT
+                    && role.keyboard && id == keyboardId()) {
+                hid.replyReport(device, type, id, new byte[]{keyboardLeds});
+                return;
+            }
             hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID);
+        }
+        public void onSetReport(BluetoothDevice device, byte type, byte id, byte[] data) {
+            if (hid == null || ending) return;
+            int keyboardReportId = device.equals(bootPeer) ? BOOT_KEYBOARD_ID : KEYBOARD_ID;
+            if (!role.keyboard || id != keyboardReportId) {
+                hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID);
+            } else if (type != BluetoothHidDevice.REPORT_TYPE_OUTPUT || data.length != 1) {
+                hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM);
+            } else {
+                if (device.equals(peer)) keyboardLeds = (byte) (data[0] & 0x1f);
+                hid.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS);
+            }
+        }
+        public void onInterruptData(BluetoothDevice device, byte id, byte[] data) {
+            if (device.equals(peer) && role.keyboard && id == keyboardId() && data.length == 1)
+                keyboardLeds = (byte) (data[0] & 0x1f);
         }
     };
 
-    private int mouseId() { return boot ? BOOT_MOUSE_ID : MOUSE_ID; }
-    private int keyboardId() { return boot ? BOOT_KEYBOARD_ID : KEYBOARD_ID; }
-    private byte[] mouseReport() { return mouse(boot, buttons, 0, 0, 0); }
+    private boolean boot() { return peer != null && peer.equals(bootPeer); }
+    private int mouseId() { return boot() ? BOOT_MOUSE_ID : MOUSE_ID; }
+    private int keyboardId() { return boot() ? BOOT_KEYBOARD_ID : KEYBOARD_ID; }
+    private byte[] mouseReport() { return mouse(boot(), buttons, 0, 0, 0); }
 
     private void connected() {
         if (linked) return;
@@ -196,10 +223,10 @@ public final class MouseService extends Service {
 
     void move(int x, int y, int wheel) {
         if (!linked || !role.mouse || ending) return;
-        if (boot) wheel = 0;
+        if (boot()) wheel = 0;
         while (x != 0 || y != 0 || wheel != 0) {
             int dx = clamp(x), dy = clamp(y), scroll = clamp(wheel);
-            if (!send(mouseId(), mouse(boot, buttons, dx, dy, scroll))) return;
+            if (!send(mouseId(), mouse(boot(), buttons, dx, dy, scroll))) return;
             x -= dx;
             y -= dy;
             wheel -= scroll;
@@ -269,7 +296,7 @@ public final class MouseService extends Service {
     }
 
     private boolean sendStep(int[] delta) {
-        return send(mouseId(), mouse(boot, buttons, delta[0], delta[1], 0));
+        return send(mouseId(), mouse(boot(), buttons, delta[0], delta[1], 0));
     }
 
     private void beginCycle() {
@@ -312,7 +339,7 @@ public final class MouseService extends Service {
             clearTest();
             if (hid != null) {
                 if (linked) {
-                    if (role.mouse) hid.sendReport(peer, mouseId(), mouse(boot, 0, 0, 0, 0));
+                    if (role.mouse) hid.sendReport(peer, mouseId(), mouse(boot(), 0, 0, 0, 0));
                     if (role.keyboard) hid.sendReport(peer, keyboardId(), keyboard(0, 0));
                 }
                 if (registrationRequested) hid.unregisterApp();
