@@ -282,6 +282,11 @@ public final class MouseService extends Service {
         public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
             handleReport(device, () -> {
                 if (isReportHost(device)) {
+                    if (type != BluetoothHidDevice.REPORT_TYPE_INPUT
+                            && !(role.keyboard && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT)) {
+                        hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM);
+                        return;
+                    }
                     // Host initialization may run before the user selects the target.
                     boolean liveInput = linked && device.equals(peer);
                     boolean bootMode = bootHosts.contains(device);
@@ -311,9 +316,11 @@ public final class MouseService extends Service {
             handleReport(device, () -> {
                 if (!isReportHost(device)) {
                     hid.reportError(device, BluetoothHidDevice.ERROR_RSP_NOT_READY);
-                } else if (!role.keyboard || id != keyboardReportId(device)) {
+                } else if (!role.keyboard || type != BluetoothHidDevice.REPORT_TYPE_OUTPUT) {
+                    hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM);
+                } else if (id != keyboardReportId(device)) {
                     hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID);
-                } else if (type != BluetoothHidDevice.REPORT_TYPE_OUTPUT || data.length != 1) {
+                } else if (data.length != 1) {
                     hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM);
                 } else {
                     rememberKeyboardLeds(device, data[0]);
