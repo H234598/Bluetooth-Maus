@@ -29,3 +29,5 @@ Für einen lokalen Build benötigst du ein JDK mit `javac`, `jar` und `keytool`,
 ```
 
 Der Build führt die Bewegungstests sowie die Tests für Rollen und Berichtsformate aus. Er signiert mit dem lokalen Android-Debugschlüssel. `BTMAUS_DEBUG_KEYSTORE` kann einen alternativen Debug-Keystore festlegen. Geräte verlangen für ein direktes Update dieselbe Signatur wie bei der vorhandenen Installation.
+
+Bei gleichem Quellstand, gleichen Build-Werkzeugen und gleichem Keystore erzeugt der Build eine bytegleiche APK. Das Skript ersetzt eine vorhandene APK erst, nachdem die Signatur der neuen Datei erfolgreich geprüft wurde.

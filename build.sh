@@ -7,14 +7,30 @@ sdk=${ANDROID_HOME:-"$HOME/.local/share/android-sdk"}
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 keystore=${BTMAUS_DEBUG_KEYSTORE:-"$HOME/.android/debug.keystore"}
-if [[ ! -e "$keystore" ]]; then
-    mkdir -p "$(dirname "$keystore")"
-    keytool -genkeypair -keystore "$keystore" -storepass android -keypass android \
-        -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+output_dir=$(dirname -- "$apk")
+mkdir -p -- "$work" "$output_dir"
+if [[ -d "$apk" ]]; then
+    printf 'APK-Ziel ist ein Verzeichnis: %s\n' "$apk" >&2
+    exit 1
 fi
-mkdir -p "$work" "$(dirname "$apk")"
+
 scratch=$(mktemp -d "$work"/build.XXXXXXXX)
-trap 'rm -rf -- "$scratch"' EXIT
+temporary_dirs=("$scratch")
+trap 'rm -rf -- "${temporary_dirs[@]}"' EXIT
+
+if [[ ! -e "$keystore" ]]; then
+    key_dir=$(dirname -- "$keystore")
+    mkdir -p -- "$key_dir"
+    key_staging=$(mktemp -d "$key_dir"/btmaus-key.XXXXXXXX)
+    temporary_dirs+=("$key_staging")
+    (
+        umask 077
+        keytool -genkeypair -keystore "$key_staging/debug.keystore" -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+    )
+    # Concurrent first builds share whichever complete key reaches the destination first.
+    ln -- "$key_staging/debug.keystore" "$keystore" 2>/dev/null || test -f "$keystore"
+fi
 mkdir "$scratch"/{classes,dex,tests}
 javac --release 8 -d "$scratch/tests" src/main/java/de/teladi/btmaus/{Motion,HidReports}.java tests/{MotionCheck,HidReportsCheck}.java
 java -ea -cp "$scratch/tests" de.teladi.btmaus.MotionCheck
@@ -26,7 +42,15 @@ javac --release 8 -classpath "$platform" -d "$scratch/classes" \
     "$scratch/de/teladi/btmaus/R.java" src/main/java/de/teladi/btmaus/*.java
 jar cf "$scratch/classes.jar" -C "$scratch/classes" .
 "$tools/d8" --min-api 23 --lib "$platform" --output "$scratch/dex" "$scratch/classes.jar"
-zip -qj "$scratch/base.apk" "$scratch/dex/classes.dex"
+# ZIP records local time even when stripped of extended timestamps.
+TZ=UTC touch -t 200001010000.00 "$scratch/dex/classes.dex"
+TZ=UTC zip -qXj "$scratch/base.apk" "$scratch/dex/classes.dex"
 "$tools/zipalign" -f 4 "$scratch/base.apk" "$scratch/aligned.apk"
-"$tools/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --out "$apk" "$scratch/aligned.apk"
-"$tools/apksigner" verify --verbose "$apk"
+
+# Put the verified file on the same filesystem as the output before renaming.
+publish=$(mktemp -d "$output_dir"/.btmaus-apk.XXXXXXXX)
+temporary_dirs+=("$publish")
+TZ=UTC "$tools/apksigner" sign --v4-signing-enabled false --ks "$keystore" \
+    --ks-key-alias androiddebugkey --ks-pass pass:android --out "$publish/candidate.apk" "$scratch/aligned.apk"
+"$tools/apksigner" verify --verbose "$publish/candidate.apk"
+mv -f -- "$publish/candidate.apk" "$apk"
