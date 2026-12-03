@@ -215,21 +215,36 @@ public final class MouseService extends Service {
             }
         }
         public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
-            if (hid == null || ending || device == null) return;
-            if (device.equals(peer) && type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
-                if (role.mouse && id == mouseId()) {
-                    hid.replyReport(device, type, id, mouseReport()); return;
+            if (hid == null || ending || device == null || !registered) return;
+            try {
+                boolean selected = device.equals(peer);
+                boolean knownPairingHost = pairingReady && device.getBondState() == BluetoothDevice.BOND_BONDED;
+                if (selected || knownPairingHost) {
+                    // Host initialization may run before the user selects the target.
+                    boolean liveInput = selected && linked;
+                    boolean bootMode = device.equals(bootPeer);
+                    int mouseReportId = bootMode ? BOOT_MOUSE_ID : MOUSE_ID;
+                    int keyboardReportId = bootMode ? BOOT_KEYBOARD_ID : KEYBOARD_ID;
+                    if (type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
+                        if (role.mouse && id == mouseReportId) {
+                            hid.replyReport(device, type, id, mouse(bootMode, liveInput ? buttons : 0, 0, 0, 0));
+                            return;
+                        }
+                        if (role.keyboard && id == keyboardReportId) {
+                            byte[] report = liveInput ? keyboard(modifiers, key) : keyboard(0, 0);
+                            hid.replyReport(device, type, id, report);
+                            return;
+                        }
+                    }
+                    if (role.keyboard && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id == keyboardReportId) {
+                        hid.replyReport(device, type, id, new byte[]{liveInput ? keyboardLeds : 0});
+                        return;
+                    }
                 }
-                if (role.keyboard && id == keyboardId()) {
-                    hid.replyReport(device, type, id, keyboard(modifiers, key)); return;
-                }
+                hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID);
+            } catch (SecurityException e) {
+                stop("Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.");
             }
-            if (device.equals(peer) && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT
-                    && role.keyboard && id == keyboardId()) {
-                hid.replyReport(device, type, id, new byte[]{keyboardLeds});
-                return;
-            }
-            hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID);
         }
         public void onSetReport(BluetoothDevice device, byte type, byte id, byte[] data) {
             if (hid == null || ending || device == null) return;
