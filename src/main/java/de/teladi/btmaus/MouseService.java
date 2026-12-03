@@ -160,11 +160,16 @@ public final class MouseService extends Service {
         for (BluetoothDevice device : hid.getConnectedDevices()) {
             if (!peer.equals(device)) hid.disconnect(device);
         }
-        display("Verbinde mit " + peer.getName() + " …");
+        display("Verbinde mit " + peerLabel() + " …");
         armTimeout(45_000);
         timer.removeCallbacks(checkConnection);
         connectAttempts = 0;
         checkConnection();
+    }
+
+    private String peerLabel() {
+        String name = peer.getName();
+        return name == null || name.trim().isEmpty() ? peer.getAddress() : name;
     }
 
     private void checkConnection() {
@@ -387,7 +392,7 @@ public final class MouseService extends Service {
         timer.removeCallbacks(timeout);
         timer.removeCallbacks(checkConnection);
         sendNeutralInput();
-        if (!ending) display(peer.getName() + " · " + role);
+        if (!ending) display(peerLabel() + " · " + role);
     }
 
     void move(int x, int y, int wheel) {
@@ -457,7 +462,7 @@ public final class MouseService extends Service {
     void setTesting(boolean enabled) {
         if (!enabled) {
             clearTest();
-            if (acceptsInput()) display(peer.getName() + " · " + role);
+            if (acceptsInput()) display(peerLabel() + " · " + role);
         } else if (acceptsInput() && role.mouse && !testing) {
             testing = true;
             cycles = 0;
@@ -484,7 +489,7 @@ public final class MouseService extends Service {
     }
 
     private String testStatus() {
-        return peer.getName() + " · " + role + " · Testzyklen " + cycles;
+        return peerLabel() + " · " + role + " · Testzyklen " + cycles;
     }
 
     private boolean sendStep(int[] delta) {
