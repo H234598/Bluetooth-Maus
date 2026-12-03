@@ -50,6 +50,19 @@ public final class MouseService extends Service {
     private long hidFlushUntil;
     private boolean cycleWaitingForButtons;
 
+    private final BroadcastReceiver clockChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (nextCycleUptime != 0 && !ending) display(status);
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        IntentFilter clockEvents = new IntentFilter(Intent.ACTION_TIME_CHANGED);
+        clockEvents.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        registerReceiver(clockChanges, clockEvents);
+    }
+
     private void display(String text) {
         status = text;
         if (refresh != null) refresh.run();
@@ -536,6 +549,7 @@ public final class MouseService extends Service {
         ending = true;
         timer.removeCallbacksAndMessages(null);
         try {
+            unregisterReceiver(clockChanges);
             clearTest();
             if (hid != null) {
                 if (linked) {
