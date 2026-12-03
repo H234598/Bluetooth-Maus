@@ -41,6 +41,7 @@ public final class MouseService extends Service {
     private int[][] pending;
     private int outstanding;
     private long nextCycleUptime;
+    private boolean cycleWaitingForButtons;
 
     private void display(String text) {
         status = text;
@@ -360,7 +361,7 @@ public final class MouseService extends Service {
         if (nextButtons == buttons) return;
         if (down && !finishTestMotionBeforeInput()) return;
         buttons = nextButtons;
-        send(mouseId(), mouseReport());
+        if (send(mouseId(), mouseReport())) resumeWaitingCycle();
     }
 
     private boolean finishTestMotionBeforeInput() {
@@ -396,6 +397,7 @@ public final class MouseService extends Service {
         if (!linked || ending) return;
         if (releaseMouse) send(mouseId(), mouseReport());
         if (!ending && releaseKeyboard) send(keyboardId(), keyboard(0, 0));
+        resumeWaitingCycle();
     }
 
     private void sendNeutralInput() {
@@ -419,6 +421,7 @@ public final class MouseService extends Service {
     private void clearTest() {
         testing = false;
         nextCycleUptime = 0;
+        cycleWaitingForButtons = false;
         timer.removeCallbacks(begin);
         timer.removeCallbacks(returnMotion);
         if (wake != null && wake.isHeld()) wake.release();
@@ -440,11 +443,10 @@ public final class MouseService extends Service {
     }
 
     private void beginCycle() {
-        boolean scheduled = nextCycleUptime != 0;
         nextCycleUptime = 0;
-        if (buttons != 0) {
-            if (scheduled) display(testStatus() + " · wartet auf Freigabe der Maustasten");
-            timer.postDelayed(begin, 500);
+        cycleWaitingForButtons = buttons != 0;
+        if (cycleWaitingForButtons) {
+            display(testStatus() + " · wartet auf Freigabe der Maustasten");
             return;
         }
         pending = motion.path();
@@ -453,6 +455,10 @@ public final class MouseService extends Service {
         if (!sendStep(pending[1])) return;
         outstanding = 2;
         timer.postDelayed(returnMotion, motion.pauseMs());
+    }
+
+    private void resumeWaitingCycle() {
+        if (cycleWaitingForButtons && buttons == 0 && !ending) beginCycle();
     }
 
     private void finishCycle() {
