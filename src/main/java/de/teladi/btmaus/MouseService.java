@@ -56,17 +56,28 @@ public final class MouseService extends Service {
     private long hidFlushUntil;
     private boolean cycleWaitingForButtons;
 
-    private final BroadcastReceiver clockChanges = new BroadcastReceiver() {
+    private final BroadcastReceiver sessionEvents = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (nextCycleUptime != 0 && !ending) display(status);
+            if (ending) return;
+            if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())) {
+                if (peer == null || intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) != BluetoothDevice.BOND_NONE) return;
+                BluetoothDevice device = Build.VERSION.SDK_INT >= 33
+                    ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
+                    : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (peer.equals(device)) connectionLost("Die Kopplung mit dem Zielgerät wurde aufgehoben.");
+            } else if (nextCycleUptime != 0) {
+                display(status);
+            }
         }
     };
 
     @Override public void onCreate() {
         super.onCreate();
-        IntentFilter clockEvents = new IntentFilter(Intent.ACTION_TIME_CHANGED);
-        clockEvents.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        registerReceiver(clockChanges, clockEvents);
+        IntentFilter events = new IntentFilter(Intent.ACTION_TIME_CHANGED);
+        events.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        events.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(sessionEvents, events, Context.RECEIVER_EXPORTED);
+        else registerReceiver(sessionEvents, events);
     }
 
     private void display(String text) {
@@ -598,7 +609,7 @@ public final class MouseService extends Service {
         ending = true;
         timer.removeCallbacksAndMessages(null);
         try {
-            unregisterReceiver(clockChanges);
+            unregisterReceiver(sessionEvents);
             clearTest();
             if (hid != null) {
                 if (linked) {
