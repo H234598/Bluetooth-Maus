@@ -28,6 +28,10 @@ public final class MouseService extends Service {
     private int buttons, modifiers, key, cycles;
     private byte keyboardLeds;
     private final Runnable timeout = () -> stop("Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
+    private final Runnable retry = () -> {
+        if (hid != null && !ending && !linked && nextRole == null
+                && hid.getConnectionState(peer) == BluetoothProfile.STATE_DISCONNECTED) hid.connect(peer);
+    };
     private final Runnable begin = this::beginCycle;
     private final Runnable returnMotion = this::finishCycle;
     private int[][] pending;
@@ -131,6 +135,7 @@ public final class MouseService extends Service {
         if (ending || !registered || nextRole != null || role == requested) return;
         setTesting(false);
         releaseInput();
+        timer.removeCallbacks(retry);
         nextRole = requested;
         linked = pairingReady = false;
         display("Wechsle zu „" + requested + "“ …");
@@ -165,7 +170,11 @@ public final class MouseService extends Service {
             if (state == BluetoothProfile.STATE_CONNECTED) connected();
             else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 if (linked) stop("Zielgerät getrennt.");
-                else display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
+                else {
+                    display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
+                    timer.removeCallbacks(retry);
+                    timer.postDelayed(retry, 3_000);
+                }
             }
         }
         public void onSetProtocol(BluetoothDevice device, byte protocol) {
@@ -217,6 +226,7 @@ public final class MouseService extends Service {
         linked = true;
         buttons = modifiers = key = 0;
         timer.removeCallbacks(timeout);
+        timer.removeCallbacks(retry);
         releaseInput();
         if (!ending) display(peer.getName() + " · " + role);
     }
@@ -237,6 +247,11 @@ public final class MouseService extends Service {
 
     void button(int mask, boolean down) {
         if (linked && role.mouse && !ending) {
+            if (down && outstanding > 0) {
+                timer.removeCallbacks(returnMotion);
+                if (!returnSteps()) return;
+                schedule();
+            }
             buttons = down ? buttons | mask : buttons & ~mask;
             send(mouseId(), mouseReport());
         }
