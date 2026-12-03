@@ -309,8 +309,8 @@ public final class MouseService extends Service {
                 pendingBoot = boot;
             } else {
                 pendingBoot = false;
-                if (boot) bootHosts.add(device);
-                else bootHosts.remove(device);
+                boolean changed = boot ? bootHosts.add(device) : bootHosts.remove(device);
+                if (changed && acceptsInput() && device.equals(peer)) sendInputState();
             }
         }
         public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
@@ -415,7 +415,7 @@ public final class MouseService extends Service {
         buttons = modifiers = key = 0;
         timer.removeCallbacks(timeout);
         timer.removeCallbacks(checkConnection);
-        sendNeutralInput();
+        sendInputState();
         if (!ending) display(peerLabel() + " · " + role);
     }
 
@@ -478,9 +478,9 @@ public final class MouseService extends Service {
         resumeWaitingCycle();
     }
 
-    private void sendNeutralInput() {
+    private void sendInputState() {
         if (role.mouse) send(mouseId(), mouseReport());
-        if (!ending && role.keyboard) send(keyboardId(), keyboard(0, 0));
+        if (!ending && role.keyboard) send(keyboardId(), keyboard(modifiers, key));
     }
 
     void setTesting(boolean enabled) {
