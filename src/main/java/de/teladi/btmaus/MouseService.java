@@ -17,6 +17,7 @@ import static de.teladi.btmaus.HidReports.*;
 
 public final class MouseService extends Service {
     static final String STOP = "stop";
+    private static final String STOP_TEST = "stop-test";
     private static final String CHANNEL = "maustest";
     private static final String BLUETOOTH_PERMISSION_REQUIRED = "Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.";
     private static final int CONNECTION_CHECK_MS = 3_000;
@@ -113,6 +114,11 @@ public final class MouseService extends Service {
             .setOnlyAlertOnce(true).setOngoing(true)
             .addAction(new Notification.Action.Builder(null, "Trennen",
                 PendingIntent.getService(this, 1, stop, flags)).build());
+        if (testing) {
+            Intent stopTest = new Intent(this, MouseService.class).setAction(STOP_TEST);
+            builder.addAction(new Notification.Action.Builder(null, "Test beenden",
+                PendingIntent.getService(this, 2, stopTest, flags)).build());
+        }
         long due = nextCycleWallTime();
         if (due != 0) builder.setWhen(due).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
         return builder.build();
@@ -135,6 +141,11 @@ public final class MouseService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent == null || STOP.equals(intent.getAction())) {
             stop("Getrennt", intent != null);
+            return START_NOT_STICKY;
+        }
+        if (STOP_TEST.equals(intent.getAction())) {
+            if (session != this) stopSelfResult(id);
+            else if (!ending && testing) setTesting(false);
             return START_NOT_STICKY;
         }
         try {
