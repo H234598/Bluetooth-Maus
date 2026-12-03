@@ -15,6 +15,14 @@ CDPATH='' cd -- "$(dirname -- "$0")"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 output_dir=$(dirname -- "$apk")
+check_distinct_output() {
+    if [[ "$apk" == "$keystore" || "$apk" -ef "$keystore" ]]; then
+        printf 'APK-Ziel und Signaturschlüssel müssen unterschiedliche Dateien sein: %s\n' "$apk" >&2
+        exit 1
+    fi
+}
+check_distinct_output
+
 if [[ -d "$apk" ]]; then
     printf 'APK-Ziel ist ein Verzeichnis: %s\n' "$apk" >&2
     exit 1
@@ -71,4 +79,6 @@ fi
 TZ=UTC "$tools/apksigner" sign --v4-signing-enabled false --ks "$keystore" \
     --ks-key-alias androiddebugkey --ks-pass pass:android --out "$publish/candidate.apk" "$scratch/aligned.apk"
 "$tools/apksigner" verify --verbose "$publish/candidate.apk"
+# Different paths may refer to a newly created keystore.
+check_distinct_output
 mv -f -- "$publish/candidate.apk" "$apk"
