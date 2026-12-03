@@ -260,7 +260,7 @@ public final class Options extends Activity {
         if (keyboard == null) return;
         rendering = true;
         MouseService session = MouseService.session;
-        boolean linked = session != null && session.linked;
+        boolean linked = session != null && session.acceptsInput();
         if (linked && !wasLinked) optionsVisible = false;
         if (!linked && wasLinked) clearInputViews();
         wasLinked = linked;

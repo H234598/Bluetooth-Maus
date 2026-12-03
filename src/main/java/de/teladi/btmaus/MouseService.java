@@ -26,7 +26,8 @@ public final class MouseService extends Service {
     static Runnable refresh;
 
     Role role;
-    boolean preparing, pairingReady, linked, testing;
+    boolean preparing, pairingReady, testing;
+    private boolean linked;
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final Motion motion = new Motion(new Random());
     private BluetoothAdapter adapter;
@@ -89,6 +90,10 @@ public final class MouseService extends Service {
     String activityStatus() {
         long due = nextCycleWallTime();
         return due == 0 ? status : status + " · geplant um " + DateFormat.format("HH:mm:ss", due);
+    }
+
+    boolean acceptsInput() {
+        return linked && !ending;
     }
 
     private long nextCycleWallTime() {
@@ -386,7 +391,7 @@ public final class MouseService extends Service {
     }
 
     void move(int x, int y, int wheel) {
-        if (!linked || !role.mouse || ending) return;
+        if (!acceptsInput() || !role.mouse) return;
         if (boot()) wheel = 0;
         if (x == 0 && y == 0 && wheel == 0) return;
         if (!finishTestMotionBeforeInput()) return;
@@ -402,7 +407,7 @@ public final class MouseService extends Service {
     private static int clamp(int delta) { return Math.max(-127, Math.min(127, delta)); }
 
     void button(int mask, boolean down) {
-        if (!linked || !role.mouse || ending) return;
+        if (!acceptsInput() || !role.mouse) return;
         int nextButtons = down ? buttons | mask : buttons & ~mask;
         if (nextButtons == buttons) return;
         if (down && !finishTestMotionBeforeInput()) return;
@@ -417,7 +422,7 @@ public final class MouseService extends Service {
     }
 
     void key(int modifiers, int usage) {
-        if (linked && role.keyboard && !ending) {
+        if (acceptsInput() && role.keyboard) {
             this.modifiers = modifiers;
             key = usage;
             send(keyboardId(), keyboard(modifiers, key));
@@ -438,7 +443,7 @@ public final class MouseService extends Service {
         boolean releaseMouse = buttons != 0;
         boolean releaseKeyboard = modifiers != 0 || key != 0;
         buttons = modifiers = key = 0;
-        if (!linked || ending) return;
+        if (!acceptsInput()) return;
         if (releaseMouse) send(mouseId(), mouseReport());
         if (!ending && releaseKeyboard) send(keyboardId(), keyboard(0, 0));
         resumeWaitingCycle();
@@ -452,8 +457,8 @@ public final class MouseService extends Service {
     void setTesting(boolean enabled) {
         if (!enabled) {
             clearTest();
-            if (linked && !ending) display(peer.getName() + " · " + role);
-        } else if (linked && role.mouse && !testing && !ending) {
+            if (acceptsInput()) display(peer.getName() + " · " + role);
+        } else if (acceptsInput() && role.mouse && !testing) {
             testing = true;
             cycles = 0;
             wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "btmaus:lauf");
@@ -543,7 +548,8 @@ public final class MouseService extends Service {
         if (userRequested && linked) flushPendingInput();
         if (ending) return;
         ending = true;
-        if (userRequested) linked = pairingReady = false;
+        pairingReady = false;
+        if (userRequested) linked = false;
         timer.removeCallbacksAndMessages(null);
         if (userRequested && hidFlushUntil > SystemClock.uptimeMillis()) {
             display("Trenne …");
