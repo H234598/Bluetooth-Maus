@@ -36,6 +36,7 @@ public final class Options extends Activity {
     private TextView status;
     private BluetoothAdapter bluetoothAdapter;
     private boolean bluetoothEnabled;
+    private boolean bluetoothAccessDenied;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
     private String targetWithoutDevices;
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
@@ -248,8 +249,14 @@ public final class Options extends Activity {
         if (target == null) return;
         String selectedAddress = targetAddress();
         devices.clear();
-        bluetoothEnabled = hasConnect() && bluetoothAdapter != null && bluetoothAdapter.isEnabled();
-        if (bluetoothEnabled) devices.addAll(bluetoothAdapter.getBondedDevices());
+        bluetoothAccessDenied = false;
+        try {
+            bluetoothEnabled = hasConnect() && bluetoothAdapter != null && bluetoothAdapter.isEnabled();
+            if (bluetoothEnabled) devices.addAll(bluetoothAdapter.getBondedDevices());
+        } catch (SecurityException denied) {
+            bluetoothEnabled = false;
+            bluetoothAccessDenied = true;
+        }
         targetWithoutDevices = bluetoothEnabled ? "" : selectedAddress;
         devices.sort(Comparator.comparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
@@ -292,7 +299,7 @@ public final class Options extends Activity {
         mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
         keyboard.setVisibility(linked && current.keyboard && (current != Role.COMBO || showKeyboard) ? View.VISIBLE : View.GONE);
         String connectionStatus = session == null ? MouseService.status : session.activityStatus();
-        if (!hasConnect()) connectionStatus = "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.";
+        if (bluetoothAccessDenied || !hasConnect()) connectionStatus = "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.";
         else if (bluetoothAdapter == null) connectionStatus = "Dieses Gerät hat keinen Bluetooth-Adapter.";
         else if (!bluetoothEnabled) connectionStatus = "Bluetooth einschalten, um ein Zielgerät zu verbinden.";
         status.setText(connectionStatus);
