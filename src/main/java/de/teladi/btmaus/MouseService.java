@@ -51,6 +51,7 @@ public final class MouseService extends Service {
     private final Runnable switchProfile = this::unregisterForRoleChange;
     private final Runnable begin = this::beginCycle;
     private final Runnable returnMotion = this::finishScheduledCycle;
+    private final Runnable updateCycleStatus = () -> display(connectedStatus());
     private int[][] pending;
     private int outstanding;
     private long nextCycleUptime;
@@ -587,6 +588,7 @@ public final class MouseService extends Service {
         cycleWaitingForButtons = false;
         timer.removeCallbacks(begin);
         timer.removeCallbacks(returnMotion);
+        timer.removeCallbacks(updateCycleStatus);
         if (wake != null && wake.isHeld()) wake.release();
         returnSteps();
     }
@@ -594,7 +596,8 @@ public final class MouseService extends Service {
     private void schedule() {
         nextCycleUptime = SystemClock.uptimeMillis() + motion.intervalMs();
         timer.postAtTime(begin, nextCycleUptime);
-        display(connectedStatus());
+        // A manual mouse event may still need to send its own report after the return path.
+        timer.post(updateCycleStatus);
     }
 
     private String connectedStatus() {
