@@ -42,13 +42,7 @@ public final class Options extends Activity {
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
     private final BroadcastReceiver deviceChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            String action = intent.getAction();
-            if (BluetoothDevice.ACTION_NAME_CHANGED.equals(action) || BluetoothDevice.ACTION_ALIAS_CHANGED.equals(action)) {
-                BluetoothDevice device = Build.VERSION.SDK_INT >= 33
-                    ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
-                    : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                if (!devices.contains(device)) return;
-            }
+            if (MouseService.isDeviceNameChange(intent.getAction()) && !devices.contains(MouseService.eventDevice(intent))) return;
             populate();
         }
     };

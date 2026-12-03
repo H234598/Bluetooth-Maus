@@ -59,12 +59,12 @@ public final class MouseService extends Service {
     private final BroadcastReceiver sessionEvents = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (ending) return;
-            if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())) {
+            String action = intent.getAction();
+            if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                 if (peer == null || intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) != BluetoothDevice.BOND_NONE) return;
-                BluetoothDevice device = Build.VERSION.SDK_INT >= 33
-                    ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
-                    : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                if (peer.equals(device)) connectionLost("Die Kopplung mit dem Zielgerät wurde aufgehoben.");
+                if (peer.equals(eventDevice(intent))) connectionLost("Die Kopplung mit dem Zielgerät wurde aufgehoben.");
+            } else if (isDeviceNameChange(action)) {
+                if (linked && peer.equals(eventDevice(intent))) display(connectedStatus());
             } else if (nextCycleUptime != 0) {
                 display(status);
             }
@@ -76,8 +76,20 @@ public final class MouseService extends Service {
         IntentFilter events = new IntentFilter(Intent.ACTION_TIME_CHANGED);
         events.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         events.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        events.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
+        events.addAction(BluetoothDevice.ACTION_ALIAS_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(sessionEvents, events, Context.RECEIVER_EXPORTED);
         else registerReceiver(sessionEvents, events);
+    }
+
+    static boolean isDeviceNameChange(String action) {
+        return BluetoothDevice.ACTION_NAME_CHANGED.equals(action) || BluetoothDevice.ACTION_ALIAS_CHANGED.equals(action);
+    }
+
+    static BluetoothDevice eventDevice(Intent intent) {
+        return Build.VERSION.SDK_INT >= 33
+            ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
+            : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
     }
 
     private void display(String text) {
@@ -430,7 +442,7 @@ public final class MouseService extends Service {
         timer.removeCallbacks(timeout);
         timer.removeCallbacks(checkConnection);
         sendInputState();
-        if (!ending) display(peerLabel() + " · " + role);
+        if (!ending) display(connectedStatus());
     }
 
     void move(int x, int y, int wheel) {
@@ -502,7 +514,7 @@ public final class MouseService extends Service {
     void setTesting(boolean enabled) {
         if (!enabled) {
             clearTest();
-            if (acceptsInput()) display(peerLabel() + " · " + role);
+            if (acceptsInput()) display(connectedStatus());
         } else if (acceptsInput() && role.mouse && !testing) {
             testing = true;
             cycles = 0;
@@ -525,11 +537,14 @@ public final class MouseService extends Service {
     private void schedule() {
         nextCycleUptime = SystemClock.uptimeMillis() + motion.intervalMs();
         timer.postAtTime(begin, nextCycleUptime);
-        display(testStatus());
+        display(connectedStatus());
     }
 
-    private String testStatus() {
-        return peerLabel() + " · " + role + " · Testzyklen " + cycles;
+    private String connectedStatus() {
+        String text = peerLabel() + " · " + role;
+        if (!testing) return text;
+        text += " · Testzyklen " + cycles;
+        return cycleWaitingForButtons ? text + " · wartet auf Freigabe der Maustasten" : text;
     }
 
     private boolean sendStep(int[] delta) {
@@ -540,7 +555,7 @@ public final class MouseService extends Service {
         nextCycleUptime = 0;
         cycleWaitingForButtons = buttons != 0;
         if (cycleWaitingForButtons) {
-            display(testStatus() + " · wartet auf Freigabe der Maustasten");
+            display(connectedStatus());
             return;
         }
         pending = motion.path();
