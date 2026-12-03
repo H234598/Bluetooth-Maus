@@ -6,6 +6,8 @@ import android.content.*;
 import android.os.*;
 import android.text.format.DateFormat;
 import android.util.Log;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
 import static de.teladi.btmaus.HidReports.*;
 
@@ -31,8 +33,7 @@ public final class MouseService extends Service {
     private boolean registered, registrationRequested, ending, pendingBoot;
     private Role nextRole;
     private int buttons, modifiers, key, cycles;
-    private BluetoothDevice keyboardLedHost;
-    private byte keyboardLeds;
+    private final Map<BluetoothDevice, Byte> keyboardLeds = new HashMap<>();
     private int connectAttempts;
     private String timeoutMessage;
     private final Runnable timeout = () -> stop(timeoutMessage);
@@ -178,7 +179,7 @@ public final class MouseService extends Service {
     private void register() {
         bootPeer = null;
         pendingBoot = false;
-        keyboardLedHost = null;
+        keyboardLeds.clear();
         registrationRequested = true;
         BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
             "Bluetooth-Eingabe · " + role, role.label, "Bluetooth-Maus",
@@ -232,7 +233,7 @@ public final class MouseService extends Service {
             if (ending || hid == null || nextRole != null || !registered) return;
             if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 if (device.equals(bootPeer)) bootPeer = null;
-                if (device.equals(keyboardLedHost)) keyboardLedHost = null;
+                keyboardLeds.remove(device);
                 pendingBoot = false;
             } else if (state == BluetoothProfile.STATE_CONNECTED) {
                 rememberBootPeer(device);
@@ -279,8 +280,8 @@ public final class MouseService extends Service {
                         }
                     }
                     if (role.keyboard && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id == keyboardReportId(device)) {
-                        byte leds = device.equals(keyboardLedHost) ? keyboardLeds : 0;
-                        hid.replyReport(device, type, id, new byte[]{leds});
+                        Byte leds = keyboardLeds.get(device);
+                        hid.replyReport(device, type, id, new byte[]{leds == null ? (byte) 0 : leds});
                         return;
                     }
                 }
@@ -323,8 +324,7 @@ public final class MouseService extends Service {
     }
 
     private void rememberKeyboardLeds(BluetoothDevice device, byte report) {
-        keyboardLedHost = device;
-        keyboardLeds = (byte) (report & 0x1f);
+        keyboardLeds.put(device, (byte) (report & 0x1f));
     }
 
     private void rememberBootPeer(BluetoothDevice device) {
