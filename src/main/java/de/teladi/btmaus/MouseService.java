@@ -6,6 +6,7 @@ import android.content.*;
 import android.os.*;
 import android.text.format.DateFormat;
 import android.util.Log;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -287,18 +288,19 @@ public final class MouseService extends Service {
                     int mouseReportId = bootMode ? BOOT_MOUSE_ID : MOUSE_ID;
                     if (type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
                         if (role.mouse && id == mouseReportId) {
-                            hid.replyReport(device, type, id, mouse(bootMode, liveInput ? buttons : 0, 0, 0, 0));
+                            byte[] report = mouse(bootMode, liveInput ? buttons : 0, 0, 0, 0);
+                            replyReport(device, type, id, limit, report);
                             return;
                         }
                         if (role.keyboard && id == keyboardReportId(device)) {
                             byte[] report = liveInput ? keyboard(modifiers, key) : keyboard(0, 0);
-                            hid.replyReport(device, type, id, report);
+                            replyReport(device, type, id, limit, report);
                             return;
                         }
                     }
                     if (role.keyboard && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id == keyboardReportId(device)) {
                         Byte leds = keyboardLeds.get(device);
-                        hid.replyReport(device, type, id, new byte[]{leds == null ? (byte) 0 : leds});
+                        replyReport(device, type, id, limit, new byte[]{leds == null ? (byte) 0 : leds});
                         return;
                     }
                 }
@@ -326,6 +328,12 @@ public final class MouseService extends Service {
             });
         }
     };
+
+    private void replyReport(BluetoothDevice device, byte type, byte id, int limit, byte[] payload) {
+        // The Bluetooth buffer size includes the report ID, which Android sends separately.
+        if (limit > 0 && limit < payload.length + 1) payload = Arrays.copyOf(payload, limit - 1);
+        hid.replyReport(device, type, id, payload);
+    }
 
     private void handleReport(BluetoothDevice device, Runnable handle) {
         if (hid == null || ending || device == null || !registered) return;
