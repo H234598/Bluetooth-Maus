@@ -18,8 +18,10 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.*;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import de.teladi.btmaus.HidReports.Role;
 
 public final class Options extends Activity {
@@ -283,14 +285,18 @@ public final class Options extends Activity {
             bluetoothAccessDenied = true;
         }
         targetWithoutDevices = bluetoothEnabled ? "" : selectedAddress;
-        devices.sort(Comparator.comparing(BluetoothDevice::getAddress));
+        HashMap<BluetoothDevice, String> names = new HashMap<>();
+        for (BluetoothDevice device : devices) names.put(device, MouseService.deviceLabel(device));
+        Collator byName = Collator.getInstance(getResources().getConfiguration().getLocales().get(0));
+        devices.sort(Comparator.comparing((BluetoothDevice device) -> names.get(device), byName)
+            .thenComparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
         labels.add("Zielgerät auswählen …");
         int selected = 0;
         for (BluetoothDevice device : devices) {
             String address = device.getAddress();
             if (address.equals(selectedAddress)) selected = labels.size();
-            String label = MouseService.deviceLabel(device);
+            String label = names.get(device);
             labels.add(label.equals(address) ? address : label + " · " + address);
         }
         target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
