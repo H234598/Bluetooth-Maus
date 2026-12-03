@@ -44,6 +44,7 @@ public final class MouseService extends Service {
     private final Set<BluetoothDevice> bootHosts = new HashSet<>();
     private final Map<BluetoothDevice, Byte> keyboardLeds = new HashMap<>();
     private int connectAttempts;
+    private boolean waitingForTarget;
     private String timeoutMessage;
     private final Runnable timeout = () -> stop(timeoutMessage);
     private final Runnable checkConnection = this::checkConnection;
@@ -68,7 +69,9 @@ public final class MouseService extends Service {
                 if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_OFF)
                     connectionLost("Bluetooth wurde ausgeschaltet.");
             } else if (isDeviceNameChange(action)) {
-                if (linked && peer.equals(eventDevice(intent))) display(connectedStatus());
+                if (peer == null || !peer.equals(eventDevice(intent))) return;
+                if (linked) display(connectedStatus());
+                else if (registered && !preparing && nextRole == null) display(connectingStatus());
             } else if (nextCycleUptime != 0) {
                 display(status);
             }
@@ -203,10 +206,11 @@ public final class MouseService extends Service {
         }
         peer = target;
         preparing = pairingReady = false;
+        waitingForTarget = false;
         for (BluetoothDevice device : hid.getConnectedDevices()) {
             if (!peer.equals(device)) hid.disconnect(device);
         }
-        display("Verbinde mit " + peerLabel() + " …");
+        display(connectingStatus());
         armTimeout(45_000);
         timer.removeCallbacks(checkConnection);
         connectAttempts = 0;
@@ -215,6 +219,13 @@ public final class MouseService extends Service {
 
     private String peerLabel() {
         return deviceLabel(peer);
+    }
+
+    private String connectingStatus() {
+        String label = peerLabel();
+        if (waitingForTarget)
+            return "Warte auf " + label + " · " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.";
+        return "Verbinde mit " + label + " …";
     }
 
     static String deviceLabel(BluetoothDevice device) {
@@ -361,7 +372,10 @@ public final class MouseService extends Service {
             if (state == BluetoothProfile.STATE_CONNECTED) connected();
             else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 if (linked) connectionLost("Zielgerät getrennt.");
-                else display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
+                else {
+                    waitingForTarget = true;
+                    display(connectingStatus());
+                }
             }
         }
         @Override public void onVirtualCableUnplug(BluetoothDevice device) {
