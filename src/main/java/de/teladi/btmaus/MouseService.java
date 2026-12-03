@@ -225,6 +225,12 @@ public final class MouseService extends Service {
         return "Verbinde mit " + label + " …";
     }
 
+    private void waitForTarget() {
+        if (waitingForTarget) return;
+        waitingForTarget = true;
+        display(connectingStatus());
+    }
+
     static String deviceLabel(BluetoothDevice device) {
         try {
             String alias = Build.VERSION.SDK_INT >= 30 ? device.getAlias() : null;
@@ -246,11 +252,13 @@ public final class MouseService extends Service {
                 return;
             }
             int nextCheck = CONNECTION_CHECK_MS;
-            if (state == BluetoothProfile.STATE_DISCONNECTED && connectAttempts <= CONNECT_RETRY_DELAYS_MS.length) {
-                hid.connect(peer);
-                if (connectAttempts < CONNECT_RETRY_DELAYS_MS.length)
-                    nextCheck = CONNECT_RETRY_DELAYS_MS[connectAttempts];
-                connectAttempts++;
+            if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                if (connectAttempts <= CONNECT_RETRY_DELAYS_MS.length) {
+                    hid.connect(peer);
+                    if (connectAttempts < CONNECT_RETRY_DELAYS_MS.length)
+                        nextCheck = CONNECT_RETRY_DELAYS_MS[connectAttempts];
+                    connectAttempts++;
+                } else waitForTarget();
             }
             timer.postDelayed(checkConnection, nextCheck);
         } catch (SecurityException e) {
@@ -376,10 +384,7 @@ public final class MouseService extends Service {
             if (state == BluetoothProfile.STATE_CONNECTED) connected();
             else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 if (linked) connectionLost("Zielgerät getrennt.");
-                else {
-                    waitingForTarget = true;
-                    display(connectingStatus());
-                }
+                else waitForTarget();
             }
         }
         @Override public void onVirtualCableUnplug(BluetoothDevice device) {
