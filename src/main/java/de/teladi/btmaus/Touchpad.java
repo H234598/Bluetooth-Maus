@@ -22,7 +22,9 @@ final class Touchpad extends TextView {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        switch (event.getActionMasked()) {
+        int action = event.getActionMasked();
+        if (fingers == 0 && action != MotionEvent.ACTION_DOWN) return true;
+        switch (action) {
             case MotionEvent.ACTION_DOWN:
                 getParent().requestDisallowInterceptTouchEvent(true);
                 reset(event, -1);
@@ -50,7 +52,8 @@ final class Touchpad extends TextView {
         return true;
     }
 
-    private void endGesture() {
+    void endGesture() {
+        if (fingers == 0) return;
         fingers = 0;
         getParent().requestDisallowInterceptTouchEvent(false);
     }

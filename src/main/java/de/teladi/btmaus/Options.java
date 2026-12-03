@@ -32,6 +32,7 @@ public final class Options extends Activity {
     private Button discover, connect, stop, showOptions, changeInput;
     private LinearLayout settings, mouse;
     private KeyboardView keyboard;
+    private Touchpad touchpad;
     private TextView status;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
     private String initialTarget;
@@ -149,7 +150,7 @@ public final class Options extends Activity {
         mouse = new LinearLayout(this);
         mouse.setOrientation(LinearLayout.VERTICAL);
         box.addView(mouse);
-        Touchpad touchpad = new Touchpad(this);
+        touchpad = new Touchpad(this);
         int maxTouchpadHeight = dp(240);
         mouse.addView(touchpad, new LinearLayout.LayoutParams(-1, maxTouchpadHeight));
         LinearLayout buttons = new LinearLayout(this);
@@ -284,6 +285,7 @@ public final class Options extends Activity {
 
     private void clearInputViews() {
         if (keyboard == null) return;
+        touchpad.endGesture();
         keyboard.reset();
         leftMouse.clearPress();
         rightMouse.clearPress();
