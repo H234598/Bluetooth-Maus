@@ -4,28 +4,38 @@ import android.app.*;
 import android.bluetooth.*;
 import android.content.*;
 import android.os.*;
+import android.util.Log;
 import java.util.Random;
+import static de.teladi.btmaus.HidReports.*;
 
 public final class MouseService extends Service {
-    static final String STOP = "stop", CHANNEL = "maustest";
-    static boolean active, pairingReady, preparing;
-    static String status = "Test ausgeschaltet.";
+    static final String STOP = "stop";
+    private static final String CHANNEL = "maustest";
+    static MouseService session;
+    static String status = "Getrennt";
     static Runnable refresh;
+
+    Role role;
+    boolean preparing, pairingReady, linked, testing;
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final Motion motion = new Motion(new Random());
     private BluetoothAdapter adapter;
     private BluetoothHidDevice hid;
     private BluetoothDevice peer;
     private PowerManager.WakeLock wake;
-    private boolean registered, linked, ending, boot;
-    private int cycles;
-    private final Runnable timeout = () -> finishTest("Bluetooth-Verbindung oder Registrierung hat nicht geantwortet.");
+    private boolean registered, registrationRequested, ending, boot;
+    private Role nextRole;
+    private int buttons, modifiers, key, cycles;
+    private final Runnable timeout = () -> stop("Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
     private final Runnable begin = this::beginCycle;
+    private final Runnable returnMotion = this::finishCycle;
+    private int[][] pending;
+    private int outstanding;
 
     private void display(String text) {
         status = text;
         if (refresh != null) refresh.run();
-        if (active) getSystemService(NotificationManager.class).notify(1, notification());
+        if (!ending) getSystemService(NotificationManager.class).notify(1, notification());
     }
 
     private Notification notification() {
@@ -33,55 +43,63 @@ public final class MouseService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Options.class), flags);
         Intent stop = new Intent(this, MouseService.class).setAction(STOP);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("Bluetooth-Maustest").setContentText(status).setContentIntent(open)
+            .setContentTitle("Bluetooth-Maus und Tastatur").setContentText(status).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true)
-            .addAction(new Notification.Action.Builder(null, "Stoppen", PendingIntent.getService(this, 1, stop, flags)).build()).build();
+            .addAction(new Notification.Action.Builder(null, "Trennen",
+                PendingIntent.getService(this, 1, stop, flags)).build()).build();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent == null || STOP.equals(intent.getAction())) {
-            finishTest("Test ausgeschaltet.");
+            stop("Getrennt");
             return START_NOT_STICKY;
         }
-        if (active) {
-            if (pairingReady && intent.hasExtra("address")) {
-                preparing = false;
-                pairingReady = false;
-                connectSelected(intent.getStringExtra("address"));
-            }
-            return START_NOT_STICKY;
-        }
-        getSystemService(NotificationManager.class).createNotificationChannel(
-            new NotificationChannel(CHANNEL, "Laufender Test", NotificationManager.IMPORTANCE_LOW));
-        startForeground(1, notification());
-        active = true;
         try {
-            adapter = getSystemService(BluetoothManager.class).getAdapter();
-            if (adapter == null || !adapter.isEnabled()) {
-                finishTest("Bluetooth einschalten und erneut starten.");
+            String address = intent.getStringExtra("address");
+            if (session == this) {
+                if (pairingReady && address != null) selectPeer(address);
                 return START_NOT_STICKY;
             }
-            preparing = !intent.hasExtra("address");
-            if (!preparing) peer = adapter.getRemoteDevice(intent.getStringExtra("address"));
-            display("Registriere Bluetooth-Maus …");
-            timer.postDelayed(timeout, 45_000);
+            getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel(CHANNEL, "Bluetooth-Verbindung", NotificationManager.IMPORTANCE_LOW));
+            startForeground(1, notification());
+            session = this;
+            role = Role.valueOf(intent.getStringExtra("role"));
+            adapter = getSystemService(BluetoothManager.class).getAdapter();
+            if (adapter == null || !adapter.isEnabled()) {
+                stop("Bluetooth einschalten und erneut verbinden.");
+                return START_NOT_STICKY;
+            }
+            preparing = address == null;
+            if (!preparing) peer = adapter.getRemoteDevice(address);
+            display("Registriere " + role + " …");
+            armTimeout(45_000);
             if (!adapter.getProfileProxy(this, listener, BluetoothProfile.HID_DEVICE))
-                finishTest("HID-Geräteprofil auf diesem Sender nicht verfügbar.");
+                stop("HID-Geräteprofil auf diesem Sender nicht verfügbar.");
         } catch (SecurityException | IllegalArgumentException e) {
-            finishTest("Bluetooth-Berechtigung oder Zielgerät fehlt.");
+            stop("Bluetooth-Berechtigung oder Zielgerät fehlt.");
         }
         return START_NOT_STICKY;
     }
 
-    private void connectSelected(String address) {
-        peer = adapter.getRemoteDevice(address);
-        if (peer.getBondState() != BluetoothDevice.BOND_BONDED) {
-            finishTest("Bitte das Zielgerät zuerst koppeln.");
+    private void armTimeout(long duration) {
+        timer.removeCallbacks(timeout);
+        timer.postDelayed(timeout, duration);
+    }
+
+    private void selectPeer(String address) {
+        BluetoothDevice target = adapter.getRemoteDevice(address);
+        if (target.getBondState() != BluetoothDevice.BOND_BONDED) {
+            stop("Bitte das Zielgerät zuerst koppeln.");
             return;
         }
+        peer = target;
+        preparing = pairingReady = false;
+        for (BluetoothDevice device : hid.getConnectedDevices()) {
+            if (!peer.equals(device)) hid.disconnect(device);
+        }
         display("Verbinde mit " + peer.getName() + " …");
-        timer.removeCallbacks(timeout);
-        timer.postDelayed(timeout, 45_000);
+        armTimeout(45_000);
         if (hid.getConnectionState(peer) == BluetoothProfile.STATE_CONNECTED) connected();
         else hid.connect(peer);
     }
@@ -90,110 +108,220 @@ public final class MouseService extends Service {
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
             if (ending) { adapter.closeProfileProxy(profile, proxy); return; }
             hid = (BluetoothHidDevice) proxy;
-            BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
-                "Bluetooth-Maustest", "Relative Maus", "Teladi",
-                BluetoothHidDevice.SUBCLASS1_MOUSE, MouseDescriptor.DESCRIPTOR);
-            // Actual registration is reported asynchronously, even on stacks returning false here.
-            hid.registerApp(sdp, null, null, getMainExecutor(), callback);
+            register();
         }
         public void onServiceDisconnected(int profile) {
             hid = null;
-            if (!ending) finishTest("Bluetooth-Dienst getrennt.");
+            stop("Bluetooth-Dienst getrennt.");
         }
     };
+
+    private void register() {
+        boot = false;
+        registrationRequested = true;
+        BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
+            "Bluetooth-Eingabe · " + role, role.label, "Bluetooth-Maus",
+            role.subclass, role.descriptor());
+        hid.registerApp(sdp, null, null, getMainExecutor(), callback);
+    }
+
+    void changeRole(Role requested) {
+        if (ending || !registered || nextRole != null || role == requested) return;
+        setTesting(false);
+        releaseInput();
+        nextRole = requested;
+        linked = pairingReady = false;
+        display("Wechsle zu „" + requested + "“ …");
+        armTimeout(45_000);
+        hid.unregisterApp();
+    }
+
     private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
         public void onAppStatusChanged(BluetoothDevice plugged, boolean available) {
             if (ending || hid == null) return;
             registered = available;
-            if (!available) { finishTest("HID-Registrierung beendet."); return; }
-            if (preparing) {
+            if (!available) {
+                registrationRequested = false;
+                if (nextRole == null) { stop("Android hat das HID-Profil abgemeldet."); return; }
+                role = nextRole;
+                nextRole = null;
+                register();
+            } else if (preparing) {
                 pairingReady = true;
-                timer.removeCallbacks(timeout);
-                timer.postDelayed(timeout, 240_000);
-                display("Maus bereit. Jetzt am Ziel koppeln und hier das Ziel auswählen.");
-            } else connectSelected(peer.getAddress());
+                armTimeout(240_000);
+                display(role + " bereit. Jetzt am Ziel koppeln und hier das Ziel auswählen.");
+            } else selectPeer(peer.getAddress());
         }
         public void onConnectionStateChanged(BluetoothDevice device, int state) {
-            if (ending || hid == null) return;
-            if (preparing) return;
+            if (ending || hid == null || preparing || nextRole != null || !registered) return;
             if (!device.equals(peer)) {
                 if (state == BluetoothProfile.STATE_CONNECTED) hid.disconnect(device);
                 return;
             }
-            if (state == BluetoothProfile.STATE_CONNECTED && registered) connected();
+            if (state == BluetoothProfile.STATE_CONNECTED) connected();
             else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                if (linked) finishTest("Zielgerät getrennt. Test beendet.");
-                else display("Warte auf HID-Verbindung. Am Ziel Bluetooth-Maus verbinden.");
+                if (linked) stop("Zielgerät getrennt.");
+                else display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
             }
         }
         public void onSetProtocol(BluetoothDevice device, byte protocol) {
             if (device.equals(peer)) boot = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE;
         }
+        public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
+            if (hid == null || ending) return;
+            if (device.equals(peer) && type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
+                if (role.mouse && id == mouseId()) {
+                    hid.replyReport(device, type, id, mouseReport()); return;
+                }
+                if (role.keyboard && id == keyboardId()) {
+                    hid.replyReport(device, type, id, keyboard(modifiers, key)); return;
+                }
+            }
+            hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID);
+        }
     };
+
+    private int mouseId() { return boot ? BOOT_MOUSE_ID : MOUSE_ID; }
+    private int keyboardId() { return boot ? BOOT_KEYBOARD_ID : KEYBOARD_ID; }
+    private byte[] mouseReport() { return mouse(boot, buttons, 0, 0, 0); }
 
     private void connected() {
         if (linked) return;
         linked = true;
+        buttons = modifiers = key = 0;
         timer.removeCallbacks(timeout);
-        wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "btmaus:lauf");
-        wake.acquire();
-        schedule();
+        releaseInput();
+        if (!ending) display(peer.getName() + " · " + role);
+    }
+
+    void move(int x, int y, int wheel) {
+        if (!linked || !role.mouse || ending) return;
+        if (boot) wheel = 0;
+        while (x != 0 || y != 0 || wheel != 0) {
+            int dx = clamp(x), dy = clamp(y), scroll = clamp(wheel);
+            if (!send(mouseId(), mouse(boot, buttons, dx, dy, scroll))) return;
+            x -= dx;
+            y -= dy;
+            wheel -= scroll;
+        }
+    }
+
+    private static int clamp(int delta) { return Math.max(-127, Math.min(127, delta)); }
+
+    void button(int mask, boolean down) {
+        if (linked && role.mouse && !ending) {
+            buttons = down ? buttons | mask : buttons & ~mask;
+            send(mouseId(), mouseReport());
+        }
+    }
+
+    void key(int modifiers, int usage) {
+        if (linked && role.keyboard && !ending) {
+            this.modifiers = modifiers;
+            key = usage;
+            send(keyboardId(), keyboard(modifiers, key));
+        }
+    }
+
+    private boolean send(int id, byte[] report) {
+        try {
+            if (hid != null && hid.sendReport(peer, id, report)) return true;
+        } catch (SecurityException ignored) {
+            // Android can revoke Nearby Devices while the service is running.
+        }
+        stop("Bluetooth-Eingabe fehlgeschlagen. Bitte erneut verbinden.");
+        return false;
+    }
+
+    void releaseInput() {
+        buttons = modifiers = key = 0;
+        if (linked && !ending) {
+            if (role.mouse) send(mouseId(), mouseReport());
+            if (!ending && role.keyboard) send(keyboardId(), keyboard(0, 0));
+        }
+    }
+
+    void setTesting(boolean enabled) {
+        if (!enabled) {
+            clearTest();
+            if (linked && !ending) display(peer.getName() + " · " + role);
+        } else if (linked && role.mouse && !testing && !ending) {
+            testing = true;
+            cycles = 0;
+            wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "btmaus:lauf");
+            wake.acquire();
+            schedule();
+        }
+    }
+
+    private void clearTest() {
+        testing = false;
+        timer.removeCallbacks(begin);
+        timer.removeCallbacks(returnMotion);
+        if (wake != null && wake.isHeld()) wake.release();
+        returnSteps();
     }
 
     private void schedule() {
         int delay = motion.intervalMs();
-        display(peer.getName() + " · " + cycles + " Zyklen · nächster in " + (delay/1000) + " s");
+        display(peer.getName() + " · " + role + " · Testzyklen " + cycles + " · nächster in " + (delay / 1000) + " s");
         timer.postDelayed(begin, delay);
     }
 
-    private boolean send(int[] delta) {
-        byte x = (byte)delta[0], y = (byte)delta[1];
-        return hid.sendReport(peer, boot ? 0 : 1, boot ? new byte[]{0,x,y} : new byte[]{0,x,y,0});
+    private boolean sendStep(int[] delta) {
+        return send(mouseId(), mouse(boot, buttons, delta[0], delta[1], 0));
     }
 
-    private int[][] pending;
-    private int outstanding;
     private void beginCycle() {
+        if (buttons != 0) { timer.postDelayed(begin, 500); return; }
         pending = motion.path();
-        if (!send(pending[0])) { finishTest("Erster Schritt fehlgeschlagen."); return; }
+        if (!sendStep(pending[0])) return;
         outstanding = 1;
-        if (!send(pending[1])) { finishTest("Zweiter Schritt fehlgeschlagen."); return; }
+        if (!sendStep(pending[1])) return;
         outstanding = 2;
-        timer.postDelayed(() -> {
-            if (!returnSteps()) { finishTest("Rückweg unterbrochen."); return; }
-            cycles++;
-            android.util.Log.i("BluetoothMaustest", "Zyklus " + cycles + " gesendet");
-            schedule();
-        }, motion.pauseMs());
+        timer.postDelayed(returnMotion, motion.pauseMs());
+    }
+
+    private void finishCycle() {
+        if (!returnSteps()) return;
+        cycles++;
+        Log.i("BluetoothMaustest", "Zyklus " + cycles + " gesendet");
+        schedule();
     }
 
     private boolean returnSteps() {
         while (outstanding > 0) {
-            if (hid == null || !linked || !send(pending[4-outstanding])) return false;
+            if (!linked || !sendStep(pending[4 - outstanding])) return false;
             outstanding--;
         }
         return true;
     }
 
-    private void finishTest(String message) {
+    private void stop(String message) {
         if (ending) return;
         ending = true;
         timer.removeCallbacksAndMessages(null);
-        active = false;
-        preparing = pairingReady = false;
         display(message);
         stopSelf();
     }
+
     @Override public void onDestroy() {
         ending = true;
         timer.removeCallbacksAndMessages(null);
         try {
-            returnSteps();
-            if (hid != null && registered) hid.unregisterApp();
-            if (hid != null) adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid);
+            clearTest();
+            if (hid != null) {
+                if (linked) {
+                    if (role.mouse) hid.sendReport(peer, mouseId(), mouse(boot, 0, 0, 0, 0));
+                    if (role.keyboard) hid.sendReport(peer, keyboardId(), keyboard(0, 0));
+                }
+                if (registrationRequested) hid.unregisterApp();
+            }
+        } catch (SecurityException ignored) {
+            // The profile proxy is released even after a permission change.
         } finally {
-            if (wake != null && wake.isHeld()) wake.release();
-            active = false;
+            if (hid != null) adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid);
+            if (session == this) session = null;
             stopForeground(STOP_FOREGROUND_REMOVE);
             if (refresh != null) refresh.run();
             super.onDestroy();

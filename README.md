@@ -1,0 +1,31 @@
+# Bluetooth-Maus und Tastatur
+
+Verwende ein Android-Gerät als Bluetooth-Touchpad, Tastatur oder beides. Die App verwendet das klassische Bluetooth-HID-Profil. Der Empfänger verwendet seine integrierte Bluetooth-Unterstützung.
+
+## Verbinden
+
+1. Wähle in der App die Rolle **Maus**, **Tastatur** oder **Maus und Tastatur**.
+2. Tippe für die erste Kopplung auf **Kopplung vorbereiten** und anschließend auf **Für Zielgeräte sichtbar machen**. Suche das Android-Gerät am Empfänger und bestätige die Kopplung.
+3. Wähle das gekoppelte Ziel in der App und tippe auf **Verbinden**. Wenn der Empfänger die Eingabeverbindung öffnen muss, verbinde dort während der Registrierung das HID-Profil.
+
+Ein Finger auf dem Touchpad steuert den Zeiger. Ziehe mit zwei Fingern, um zu scrollen. Halte die linke Maustaste mit einem Finger und bewege den anderen auf dem Touchpad, um zu ziehen. Die Bildschirmtastatur verwendet eine deutsche QWERTZ-Belegung. Stelle das passende Layout auch am Empfänger ein. Strg, Umschalt, Alt und AltGr gelten für die nächste Taste.
+
+Die Rolle lässt sich in den Optionen bei laufender Verbindung ändern. Android meldet das HID-Profil neu an. Manche Empfänger speichern den Deskriptor der ersten Kopplung und brauchen dann eine neue Eingabeverbindung oder eine erneute Kopplung.
+
+## Bewegungstest
+
+Aktiviere **Zufällige Mausbewegung testen** in den Optionen der Rollen mit Maus. Alle zwei bis fünf Minuten sendet die App zwei zufällige Bewegungen über je zwei bis vier relative HID-Einheiten. Nach einer eingeplanten Pause von 5 bis 100 Millisekunden folgen beide Gegenbewegungen in umgekehrter Reihenfolge. Die Summe der rohen Bewegungen ist null. Zeigerbeschleunigung, Bildschirmrand und Bluetooth beeinflussen die sichtbare Strecke und die gemessene Zeit.
+
+Der Android-Vordergrunddienst führt den Test auch bei ausgeschaltetem Bildschirm fort, solange Bluetooth verbunden bleibt. Während des Tests hält er die CPU aktiv und erhöht dadurch den Stromverbrauch. Der Schalter beendet die Testbewegungen. **Trennen** beendet die gesamte Sitzung.
+
+## APK und lokaler Build
+
+Die Bluetooth-HID-Geräterolle setzt Android 9 (API 28) und Unterstützung im Bluetooth-Stack des Senders voraus. Android verlangt auf neueren Geräten die Berechtigung **Geräte in der Nähe**. Installierbare Builds stehen unter [Releases](../../releases).
+
+Für einen lokalen Build benötigst du ein JDK mit `javac`, `jar` und `keytool`, das Paket `platforms;android-36`, die Android SDK Build Tools 36.0.0 und `zip`. Setze `ANDROID_HOME` auf das SDK-Verzeichnis.
+
+```bash
+./build.sh "$PWD/build/work" "$PWD/build/Bluetooth-Maus.apk"
+```
+
+Der Build führt die Bewegungstests sowie die Tests für Rollen und Berichtsformate aus. Er signiert mit dem lokalen Android-Debugschlüssel. `BTMAUS_DEBUG_KEYSTORE` kann einen alternativen Debug-Keystore festlegen. Geräte verlangen für ein direktes Update dieselbe Signatur wie bei der vorhandenen Installation.

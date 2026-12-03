@@ -1,119 +1,272 @@
 package de.teladi.btmaus;
 
 import android.Manifest;
-import android.app.*;
-import android.bluetooth.*;
-import android.content.*;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.os.*;
+import android.os.Build;
+import android.os.Bundle;
 import android.provider.Settings;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import de.teladi.btmaus.HidReports.Role;
 
 public final class Options extends Activity {
-    private Spinner target;
+    private Spinner target, role;
     private Switch enable;
-    private Button pair, discover;
+    private Button discover, connect, stop, showOptions, changeInput;
+    private LinearLayout settings, mouse;
+    private KeyboardView keyboard;
     private TextView status;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
-    private boolean rendering;
+    private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
+    private final BroadcastReceiver deviceChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { populate(); }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        setTitle("Optionen · Bluetooth-Maustest");
+        setTitle("Bluetooth-Maus und Tastatur");
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad,pad,pad,pad);
+        int padding = dp(16);
+        box.setPadding(padding, padding, padding, padding);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
         scroll.addView(box);
         setContentView(scroll);
-        TextView help = new TextView(this);
-        box.addView(help);
-        if (Build.VERSION.SDK_INT < 28) {
-            help.setText("Dieses Android kann die Bluetooth-Mausrolle erst ab Android 9 bereitstellen. Dieses Gerät kann als Empfänger getestet werden.");
-            return;
-        }
-        help.setText("Kopple das Zielgerät in den Bluetooth-Einstellungen. Wähle es hier aus und schalte den Test ein. Nach zwei bis fünf Minuten bewegt sich der Zeiger kurz und kehrt zurück.");
-        pair = new Button(this);
-        pair.setText("Bluetooth-Einstellungen");
-        pair.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
-        box.addView(pair);
-        discover = new Button(this);
-        discover.setText("Als Bluetooth-Maus koppeln");
-        discover.setOnClickListener(v -> {
-            if (!MouseService.active) startForegroundService(new Intent(this, MouseService.class));
-            else if (MouseService.pairingReady) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
-                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120));
-        });
-        box.addView(discover);
-        target = new Spinner(this);
-        target.setContentDescription("Gekoppeltes Zielgerät");
-        box.addView(target);
-        enable = new Switch(this);
-        enable.setText("Zufällige Mausbewegung testen");
-        box.addView(enable);
         status = new TextView(this);
+        status.setTextSize(18);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         box.addView(status);
-        enable.setOnCheckedChangeListener((button, checked) -> {
-            if (rendering) return;
-            Intent service = new Intent(this, MouseService.class);
-            if (checked && target.getSelectedItemPosition() >= 0) {
-                BluetoothDevice peer = devices.get(target.getSelectedItemPosition());
-                getPreferences(0).edit().putString("address", peer.getAddress()).apply();
-                enable.setEnabled(false);
-                startForegroundService(service.putExtra("address", peer.getAddress()));
-            } else if (!checked) startService(service.setAction(MouseService.STOP));
+        if (Build.VERSION.SDK_INT < 28) {
+            status.setText("Für die Bluetooth-Eingaberolle ist Android 9 oder neuer erforderlich.");
+            return;
+        }
+
+        LinearLayout actions = new LinearLayout(this);
+        box.addView(actions);
+        showOptions = action(actions, "Optionen", v -> { optionsVisible = !optionsVisible; render(); });
+        stop = action(actions, "Trennen", v -> startService(new Intent(this, MouseService.class).setAction(MouseService.STOP)));
+        settings = new LinearLayout(this);
+        settings.setOrientation(LinearLayout.VERTICAL);
+        box.addView(settings);
+
+        TextView roleLabel = new TextView(this);
+        roleLabel.setText("Bluetooth-Rolle");
+        settings.addView(roleLabel);
+        role = new Spinner(this);
+        role.setContentDescription("Bluetooth-Rolle");
+        role.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, Role.values()));
+        role.setSelection(preferredRole().ordinal());
+        settings.addView(role);
+        TextView roleHint = new TextView(this);
+        roleHint.setText("Falls das Ziel nach einem Rollenwechsel nur die alte Eingabe erkennt, kopple es erneut.");
+        settings.addView(roleHint);
+        role.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int index, long id) {
+                Role selected = Role.values()[index];
+                getPreferences(0).edit().putString("role", selected.name()).apply();
+                MouseService session = MouseService.session;
+                if (session != null) session.changeRole(selected);
+                render();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
-        if (Build.VERSION.SDK_INT >= 31 && (!permitted() || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED)) requestPermissions(
+
+        TextView targetLabel = new TextView(this);
+        targetLabel.setText("Gekoppeltes Zielgerät");
+        settings.addView(targetLabel);
+        target = new Spinner(this);
+        target.setContentDescription("Gekoppeltes Zielgerät");
+        settings.addView(target);
+        connect = action(settings, "Verbinden", v -> {
+            int index = target.getSelectedItemPosition();
+            if (index < 0 || index >= devices.size()) return;
+            String address = devices.get(index).getAddress();
+            getPreferences(0).edit().putString("address", address).apply();
+            startForegroundService(service().putExtra("address", address));
+        });
+        discover = action(settings, "Kopplung vorbereiten", v -> {
+            MouseService session = MouseService.session;
+            if (session == null) startForegroundService(service());
+            else if (session.pairingReady) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120));
+        });
+        action(settings, "Bluetooth-Einstellungen", v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+
+        enable = new Switch(this);
+        enable.setText("Zufällige Mausbewegung testen");
+        settings.addView(enable);
+        enable.setOnCheckedChangeListener((button, checked) -> {
+            MouseService session = MouseService.session;
+            if (!rendering && session != null) session.setTesting(checked);
+        });
+        changeInput = action(box, "Tastatur anzeigen", v -> {
+            releaseInput();
+            showKeyboard = !showKeyboard;
+            render();
+        });
+        mouse = new LinearLayout(this);
+        mouse.setOrientation(LinearLayout.VERTICAL);
+        box.addView(mouse);
+        mouse.addView(new Touchpad(this), new LinearLayout.LayoutParams(-1, dp(240)));
+        LinearLayout buttons = new LinearLayout(this);
+        mouse.addView(buttons);
+        mouseButton(buttons, "Linke Maustaste", 1);
+        mouseButton(buttons, "Rechte Maustaste", 2);
+        keyboard = new KeyboardView(this);
+        box.addView(keyboard);
+        if (Build.VERSION.SDK_INT >= 31 && (!hasConnect() || !hasAdvertise())) requestPermissions(
             Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.POST_NOTIFICATIONS}
                 : new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE}, 1);
     }
-    private boolean permitted() {
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private Button action(LinearLayout parent, String label, View.OnClickListener click) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setOnClickListener(click);
+        if (parent.getOrientation() == LinearLayout.HORIZONTAL)
+            parent.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+        else parent.addView(button);
+        return button;
+    }
+
+    private void mouseButton(LinearLayout row, String label, int mask) {
+        Button button = action(row, label, v -> {
+            MouseService session = MouseService.session;
+            if (session != null) { session.button(mask, true); session.button(mask, false); }
+        });
+        button.setOnTouchListener((v, event) -> {
+            MouseService session = MouseService.session;
+            if (session == null) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.setPressed(true);
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    session.button(mask, true);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.setPressed(false);
+                    session.button(mask, false);
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        });
+    }
+
+    private Role preferredRole() {
+        return Role.valueOf(getPreferences(0).getString("role", Role.MOUSE.name()));
+    }
+
+    private Intent service() {
+        return new Intent(this, MouseService.class).putExtra("role", preferredRole().name());
+    }
+
+    private boolean hasConnect() {
         return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
     }
+
+    private boolean hasAdvertise() {
+        return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void populate() {
         if (target == null) return;
+        int previous = target.getSelectedItemPosition();
+        String selectedAddress = previous >= 0 && previous < devices.size()
+            ? devices.get(previous).getAddress() : getPreferences(0).getString("address", "");
         devices.clear();
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
-        if (permitted() && adapter != null && adapter.isEnabled()) devices.addAll(adapter.getBondedDevices());
+        if (hasConnect() && adapter != null && adapter.isEnabled()) devices.addAll(adapter.getBondedDevices());
+        devices.sort(Comparator.comparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
         int selected = 0;
-        for (BluetoothDevice d : devices) {
-            if (d.getAddress().equals(getPreferences(0).getString("address",""))) selected = labels.size();
-            labels.add(d.getName() + " · " + d.getAddress());
+        for (BluetoothDevice device : devices) {
+            if (device.getAddress().equals(selectedAddress)) selected = labels.size();
+            String name = device.getName();
+            labels.add(name == null ? device.getAddress() : name + " · " + device.getAddress());
         }
         target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
         if (!labels.isEmpty()) target.setSelection(selected);
         render();
     }
+
     private void render() {
+        if (keyboard == null) return;
         rendering = true;
-        boolean active = MouseService.active && !MouseService.preparing;
-        discover.setEnabled(!active && permitted() && (Build.VERSION.SDK_INT < 31 ||
-            checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED));
-        discover.setText(MouseService.pairingReady ? "Für Zielgeräte sichtbar machen" : "Als Bluetooth-Maus koppeln");
-        enable.setChecked(active);
-        enable.setEnabled(active || (!devices.isEmpty() && (!MouseService.preparing || MouseService.pairingReady)));
-        target.setEnabled(!active);
-        pair.setEnabled(!active);
-        status.setText(!permitted() ? "Bitte in den App-Berechtigungen Geräte in der Nähe erlauben."
-            : !MouseService.preparing && devices.isEmpty() ? "Bluetooth einschalten und ein Zielgerät koppeln." : MouseService.status);
+        MouseService session = MouseService.session;
+        boolean linked = session != null && session.linked;
+        if (linked && !wasLinked) optionsVisible = false;
+        if (!linked && wasLinked) keyboard.reset();
+        wasLinked = linked;
+        Role current = linked ? session.role : preferredRole();
+        settings.setVisibility(!linked || optionsVisible ? View.VISIBLE : View.GONE);
+        showOptions.setVisibility(linked ? View.VISIBLE : View.GONE);
+        stop.setVisibility(session != null ? View.VISIBLE : View.GONE);
+        role.setEnabled(session == null || linked || session.pairingReady);
+        boolean canSelect = session == null || session.pairingReady;
+        target.setEnabled(canSelect);
+        connect.setEnabled(canSelect && !devices.isEmpty());
+        discover.setEnabled(canSelect && hasConnect() && hasAdvertise());
+        discover.setText(session != null && session.pairingReady ? "Für Zielgeräte sichtbar machen" : "Kopplung vorbereiten");
+        enable.setEnabled(linked && current.mouse);
+        enable.setChecked(linked && session.testing);
+        changeInput.setVisibility(linked && current == Role.COMBO ? View.VISIBLE : View.GONE);
+        changeInput.setText(showKeyboard ? "Touchpad anzeigen" : "Tastatur anzeigen");
+        mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
+        keyboard.setVisibility(linked && current.keyboard && (current != Role.COMBO || showKeyboard) ? View.VISIBLE : View.GONE);
+        status.setText(hasConnect() ? MouseService.status : "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.");
         rendering = false;
     }
+
+    private void releaseInput() {
+        if (keyboard != null) keyboard.reset();
+        if (MouseService.session != null) MouseService.session.releaseInput();
+    }
+
     @Override protected void onResume() {
         super.onResume();
-        if (target != null) { MouseService.refresh = this::render; populate(); }
+        if (target == null) return;
+        MouseService.refresh = this::render;
+        IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(deviceChanges, filter, Context.RECEIVER_EXPORTED);
+        else registerReceiver(deviceChanges, filter);
+        populate();
     }
+
     @Override protected void onPause() {
-        if (target != null) MouseService.refresh = null;
+        if (target != null) {
+            MouseService.refresh = null;
+            releaseInput();
+            unregisterReceiver(deviceChanges);
+        }
         super.onPause();
     }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) releaseInput();
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
-        super.onRequestPermissionsResult(code,names,results);
+        super.onRequestPermissionsResult(code, names, results);
         populate();
     }
 }
