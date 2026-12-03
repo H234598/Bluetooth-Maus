@@ -63,6 +63,9 @@ public final class MouseService extends Service {
             if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                 if (peer == null || intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) != BluetoothDevice.BOND_NONE) return;
                 if (peer.equals(eventDevice(intent))) connectionLost("Die Kopplung mit dem Zielgerät wurde aufgehoben.");
+            } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+                if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_OFF)
+                    connectionLost("Bluetooth wurde ausgeschaltet.");
             } else if (isDeviceNameChange(action)) {
                 if (linked && peer.equals(eventDevice(intent))) display(connectedStatus());
             } else if (nextCycleUptime != 0) {
@@ -75,6 +78,7 @@ public final class MouseService extends Service {
         super.onCreate();
         IntentFilter events = new IntentFilter(Intent.ACTION_TIME_CHANGED);
         events.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        events.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         events.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         events.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
         events.addAction(BluetoothDevice.ACTION_ALIAS_CHANGED);
