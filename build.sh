@@ -15,29 +15,26 @@ CDPATH='' cd -- "$(dirname -- "$0")"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 output_dir=$(dirname -- "$apk")
-mkdir -p -- "$work" "$output_dir"
 if [[ -d "$apk" ]]; then
     printf 'APK-Ziel ist ein Verzeichnis: %s\n' "$apk" >&2
     exit 1
 fi
+if [[ ! -f "$platform" || ! -r "$platform" ]]; then
+    printf 'Android-SDK-Plattform android-36 fehlt oder ist nicht lesbar: %s\n' "$platform" >&2
+    exit 1
+fi
+for tool in aapt2 d8 zipalign apksigner; do
+    if [[ ! -f "$tools/$tool" || ! -x "$tools/$tool" ]]; then
+        printf 'Android SDK Build Tools 36.0.0 fehlen oder sind unvollständig: %s\n' "$tools/$tool" >&2
+        exit 1
+    fi
+done
 
+mkdir -p -- "$work" "$output_dir"
 scratch=$(mktemp -d "$work"/build.XXXXXXXX)
 temporary_dirs=("$scratch")
 trap 'rm -rf -- "${temporary_dirs[@]}"' EXIT
 
-if [[ ! -e "$keystore" ]]; then
-    key_dir=$(dirname -- "$keystore")
-    mkdir -p -- "$key_dir"
-    key_staging=$(mktemp -d "$key_dir"/btmaus-key.XXXXXXXX)
-    temporary_dirs+=("$key_staging")
-    (
-        umask 077
-        keytool -genkeypair -keystore "$key_staging/debug.keystore" -storepass android -keypass android \
-            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-    )
-    # Concurrent first builds share whichever complete key reaches the destination first.
-    ln -- "$key_staging/debug.keystore" "$keystore" 2>/dev/null || test -f "$keystore"
-fi
 mkdir "$scratch"/{classes,dex,tests}
 javac --release 8 -d "$scratch/tests" src/main/java/de/teladi/btmaus/{Motion,HidReports}.java tests/{MotionCheck,HidReportsCheck}.java
 java -ea -cp "$scratch/tests" de.teladi.btmaus.MotionCheck
@@ -57,6 +54,20 @@ TZ=UTC zip -qXj "$scratch/base.apk" "$scratch/dex/classes.dex"
 # Put the verified file on the same filesystem as the output before renaming.
 publish=$(mktemp -d "$output_dir"/.btmaus-apk.XXXXXXXX)
 temporary_dirs+=("$publish")
+if [[ ! -e "$keystore" ]]; then
+    key_dir=$(dirname -- "$keystore")
+    mkdir -p -- "$key_dir"
+    key_staging=$(mktemp -d "$key_dir"/btmaus-key.XXXXXXXX)
+    temporary_dirs+=("$key_staging")
+    (
+        umask 077
+        keytool -genkeypair -keystore "$key_staging/debug.keystore" -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+    )
+    # Concurrent first builds share whichever complete key reaches the destination first.
+    ln -- "$key_staging/debug.keystore" "$keystore" 2>/dev/null || test -f "$keystore"
+fi
+
 TZ=UTC "$tools/apksigner" sign --v4-signing-enabled false --ks "$keystore" \
     --ks-key-alias androiddebugkey --ks-pass pass:android --out "$publish/candidate.apk" "$scratch/aligned.apk"
 "$tools/apksigner" verify --verbose "$publish/candidate.apk"
