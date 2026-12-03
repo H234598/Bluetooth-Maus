@@ -7,7 +7,9 @@ import android.os.*;
 import android.text.format.DateFormat;
 import android.util.Log;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.Random;
 import static de.teladi.btmaus.HidReports.*;
 
@@ -28,11 +30,12 @@ public final class MouseService extends Service {
     private final Motion motion = new Motion(new Random());
     private BluetoothAdapter adapter;
     private BluetoothHidDevice hid;
-    private BluetoothDevice peer, bootPeer;
+    private BluetoothDevice peer;
     private PowerManager.WakeLock wake;
     private boolean registered, registrationRequested, ending, pendingBoot;
     private Role nextRole;
     private int buttons, modifiers, key, cycles;
+    private final Set<BluetoothDevice> bootHosts = new HashSet<>();
     private final Map<BluetoothDevice, Byte> keyboardLeds = new HashMap<>();
     private int connectAttempts;
     private String timeoutMessage;
@@ -177,7 +180,7 @@ public final class MouseService extends Service {
     };
 
     private void register() {
-        bootPeer = null;
+        bootHosts.clear();
         pendingBoot = false;
         keyboardLeds.clear();
         registrationRequested = true;
@@ -232,7 +235,7 @@ public final class MouseService extends Service {
         public void onConnectionStateChanged(BluetoothDevice device, int state) {
             if (ending || hid == null || nextRole != null || !registered) return;
             if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                if (device.equals(bootPeer)) bootPeer = null;
+                bootHosts.remove(device);
                 keyboardLeds.remove(device);
                 pendingBoot = false;
             } else if (state == BluetoothProfile.STATE_CONNECTED) {
@@ -254,11 +257,10 @@ public final class MouseService extends Service {
             if (device == null) {
                 // A host can negotiate on the control channel before Android binds a peer.
                 pendingBoot = boot;
-                if (!boot) bootPeer = null;
             } else {
                 pendingBoot = false;
-                if (boot) bootPeer = device;
-                else if (device.equals(bootPeer)) bootPeer = null;
+                if (boot) bootHosts.add(device);
+                else bootHosts.remove(device);
             }
         }
         public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
@@ -266,7 +268,7 @@ public final class MouseService extends Service {
                 if (isReportHost(device)) {
                     // Host initialization may run before the user selects the target.
                     boolean liveInput = linked && device.equals(peer);
-                    boolean bootMode = device.equals(bootPeer);
+                    boolean bootMode = bootHosts.contains(device);
                     int mouseReportId = bootMode ? BOOT_MOUSE_ID : MOUSE_ID;
                     if (type == BluetoothHidDevice.REPORT_TYPE_INPUT) {
                         if (role.mouse && id == mouseReportId) {
@@ -329,15 +331,15 @@ public final class MouseService extends Service {
 
     private void rememberBootPeer(BluetoothDevice device) {
         if (pendingBoot) {
-            bootPeer = device;
+            bootHosts.add(device);
             pendingBoot = false;
         }
     }
 
-    private boolean boot() { return peer != null && peer.equals(bootPeer); }
+    private boolean boot() { return bootHosts.contains(peer); }
     private int mouseId() { return boot() ? BOOT_MOUSE_ID : MOUSE_ID; }
     private int keyboardReportId(BluetoothDevice device) {
-        return device != null && device.equals(bootPeer) ? BOOT_KEYBOARD_ID : KEYBOARD_ID;
+        return bootHosts.contains(device) ? BOOT_KEYBOARD_ID : KEYBOARD_ID;
     }
     private int keyboardId() { return keyboardReportId(peer); }
     private byte[] mouseReport() { return mouse(boot(), buttons, 0, 0, 0); }
