@@ -35,7 +35,7 @@ public final class Options extends Activity {
     private Touchpad touchpad;
     private TextView status;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
-    private String initialTarget;
+    private String targetWithoutDevices;
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
     private final BroadcastReceiver deviceChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { populate(); }
@@ -61,9 +61,9 @@ public final class Options extends Activity {
             return;
         }
 
-        initialTarget = getPreferences(0).getString("address", "");
+        targetWithoutDevices = getPreferences(0).getString("address", "");
         if (state != null) {
-            initialTarget = state.getString(STATE_TARGET, initialTarget);
+            targetWithoutDevices = state.getString(STATE_TARGET, targetWithoutDevices);
             optionsVisible = state.getBoolean(STATE_OPTIONS, true);
             showKeyboard = state.getBoolean(STATE_KEYBOARD);
             wasLinked = state.getBoolean(STATE_LINKED);
@@ -229,7 +229,7 @@ public final class Options extends Activity {
     }
 
     private String targetAddress() {
-        if (target.getAdapter() == null) return initialTarget;
+        if (devices.isEmpty()) return targetWithoutDevices;
         BluetoothDevice selected = selectedDevice();
         return selected == null ? "" : selected.getAddress();
     }
@@ -239,7 +239,9 @@ public final class Options extends Activity {
         String selectedAddress = targetAddress();
         devices.clear();
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
-        if (hasConnect() && adapter != null && adapter.isEnabled()) devices.addAll(adapter.getBondedDevices());
+        boolean canListDevices = hasConnect() && adapter != null && adapter.isEnabled();
+        if (canListDevices) devices.addAll(adapter.getBondedDevices());
+        targetWithoutDevices = canListDevices ? "" : selectedAddress;
         devices.sort(Comparator.comparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
         labels.add("Zielgerät auswählen …");
