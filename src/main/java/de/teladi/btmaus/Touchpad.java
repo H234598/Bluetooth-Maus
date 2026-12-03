@@ -6,6 +6,7 @@ import android.view.View;
 import android.widget.TextView;
 
 final class Touchpad extends TextView {
+    private static final int CURRENT_SAMPLE = -1;
     private final float scale;
     private float lastX, lastY, remainderX, remainderY, scroll;
     private int fingers;
@@ -59,17 +60,21 @@ final class Touchpad extends TextView {
         getParent().requestDisallowInterceptTouchEvent(false);
     }
 
-    private float y(MotionEvent event, int excluded) {
+    private float y(MotionEvent event, int excluded, int sample) {
         float total = 0;
-        for (int i = 0; i < event.getPointerCount(); i++)
-            if (i != excluded) total += event.getY(i);
-        return total / fingers;
+        int pointers = event.getPointerCount();
+        for (int i = 0; i < pointers; i++) {
+            if (i != excluded) {
+                total += sample == CURRENT_SAMPLE ? event.getY(i) : event.getHistoricalY(i, sample);
+            }
+        }
+        return total / (pointers - (excluded < 0 ? 0 : 1));
     }
 
     private void reset(MotionEvent event, int excluded) {
         fingers = event.getPointerCount() - (excluded < 0 ? 0 : 1);
         lastX = event.getX(excluded == 0 ? 1 : 0);
-        lastY = y(event, excluded);
+        lastY = y(event, excluded, CURRENT_SAMPLE);
         remainderX = remainderY = scroll = 0;
     }
 
@@ -77,7 +82,15 @@ final class Touchpad extends TextView {
         MouseService session = MouseService.session;
         int activePointers = event.getPointerCount() - (excluded < 0 ? 0 : 1);
         if (fingers != activePointers || session == null) return;
-        float x = event.getX(excluded == 0 ? 1 : 0), y = y(event, excluded);
+        int firstPointer = excluded == 0 ? 1 : 0;
+        int historySize = event.getHistorySize();
+        for (int sample = 0; sample < historySize; sample++) {
+            moveSample(session, event.getHistoricalX(firstPointer, sample), y(event, excluded, sample));
+        }
+        moveSample(session, event.getX(firstPointer), y(event, excluded, CURRENT_SAMPLE));
+    }
+
+    private void moveSample(MouseService session, float x, float y) {
         if (fingers == 1) {
             remainderX += (x - lastX) * scale;
             remainderY += (y - lastY) * scale;
