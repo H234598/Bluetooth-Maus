@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.Random;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import static de.teladi.btmaus.HidReports.*;
 
@@ -33,6 +34,7 @@ public final class MouseService extends Service {
     private final Motion motion = new Motion(new Random());
     private BluetoothAdapter adapter;
     private BluetoothHidDevice hid;
+    private Executor hidCallbackExecutor;
     private BluetoothDevice peer;
     private PowerManager.WakeLock wake;
     private boolean registered, registrationRequested, ending, pendingBoot;
@@ -215,7 +217,16 @@ public final class MouseService extends Service {
         BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
             "Bluetooth-Eingabe · " + role, role.label, "Bluetooth-Maus",
             role.subclass, role.descriptor());
-        boolean sent = hid.registerApp(sdp, null, null, getMainExecutor(), callback);
+        Executor main = getMainExecutor();
+        hidCallbackExecutor = new Executor() {
+            @Override public void execute(Runnable event) {
+                main.execute(() -> {
+                    // A previous registration may still have callbacks queued on the main thread.
+                    if (hidCallbackExecutor == this && !ending) event.run();
+                });
+            }
+        };
+        boolean sent = hid.registerApp(sdp, null, null, hidCallbackExecutor, callback);
         armHidCallbackTimeout(sent, "Die Bestätigung für die Anmeldung des HID-Profils fehlt. "
             + "Schließe bei Bedarf andere Bluetooth-Eingabe-Apps und versuche es erneut.");
     }
