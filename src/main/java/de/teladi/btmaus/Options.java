@@ -41,7 +41,16 @@ public final class Options extends Activity {
     private String targetWithoutDevices;
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
     private final BroadcastReceiver deviceChanges = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { populate(); }
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (BluetoothDevice.ACTION_NAME_CHANGED.equals(action) || BluetoothDevice.ACTION_ALIAS_CHANGED.equals(action)) {
+                BluetoothDevice device = Build.VERSION.SDK_INT >= 33
+                    ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
+                    : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (!devices.contains(device)) return;
+            }
+            populate();
+        }
     };
 
     @Override public void onCreate(Bundle state) {
@@ -338,6 +347,8 @@ public final class Options extends Activity {
         MouseService.refresh = this::render;
         IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        filter.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
+        filter.addAction(BluetoothDevice.ACTION_ALIAS_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(deviceChanges, filter, Context.RECEIVER_EXPORTED);
         else registerReceiver(deviceChanges, filter);
         populate();
