@@ -35,8 +35,8 @@ final class HidReports {
     }
 
     static byte[] mouse(boolean boot, int buttons, int x, int y, int wheel) {
-        byte[] report = {(byte) buttons, (byte) x, (byte) y, (byte) wheel};
-        return boot ? Arrays.copyOf(report, 3) : report;
+        return boot ? new byte[]{(byte) buttons, (byte) x, (byte) y}
+            : new byte[]{(byte) buttons, (byte) x, (byte) y, (byte) wheel};
     }
 
     static byte[] keyboard(int modifiers, int usage) {

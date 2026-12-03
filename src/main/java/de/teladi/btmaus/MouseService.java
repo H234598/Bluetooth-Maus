@@ -432,12 +432,14 @@ public final class MouseService extends Service {
 
     void move(int x, int y, int wheel) {
         if (!acceptsInput() || !role.mouse) return;
-        if (boot()) wheel = 0;
+        boolean bootMode = boot();
+        if (bootMode) wheel = 0;
         if (x == 0 && y == 0 && wheel == 0) return;
         if (!finishTestMotionBeforeInput()) return;
+        int reportId = bootMode ? BOOT_MOUSE_ID : MOUSE_ID;
         while (x != 0 || y != 0 || wheel != 0) {
             int dx = clamp(x), dy = clamp(y), scroll = clamp(wheel);
-            if (!send(mouseId(), mouse(boot(), buttons, dx, dy, scroll))) return;
+            if (!send(reportId, mouse(bootMode, buttons, dx, dy, scroll))) return;
             x -= dx;
             y -= dy;
             wheel -= scroll;
