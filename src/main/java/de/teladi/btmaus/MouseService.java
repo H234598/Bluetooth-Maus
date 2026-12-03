@@ -385,9 +385,7 @@ public final class MouseService extends Service {
     private boolean finishTestMotionBeforeInput() {
         if (outstanding == 0) return true;
         timer.removeCallbacks(returnMotion);
-        if (!returnSteps()) return false;
-        schedule();
-        return true;
+        return finishCycle();
     }
 
     void key(int modifiers, int usage) {
@@ -479,11 +477,12 @@ public final class MouseService extends Service {
         if (cycleWaitingForButtons && buttons == 0 && !ending) beginCycle();
     }
 
-    private void finishCycle() {
-        if (!returnSteps()) return;
+    private boolean finishCycle() {
+        if (!returnSteps()) return false;
         cycles++;
         Log.i("BluetoothMaustest", "Zyklus " + cycles + " gesendet");
         schedule();
+        return true;
     }
 
     private boolean returnSteps() {
