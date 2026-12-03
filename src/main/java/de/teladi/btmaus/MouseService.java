@@ -337,12 +337,18 @@ public final class MouseService extends Service {
     private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
         public void onAppStatusChanged(BluetoothDevice plugged, boolean available) {
             if (ending || hid == null || (available && (registered || nextRole != null))) return;
+            boolean wasRegistered = registered;
             registered = available;
             if (!available) {
                 timer.removeCallbacks(switchProfile);
                 hidFlushUntil = 0;
                 registrationRequested = false;
-                if (nextRole == null) { connectionLost("Android hat das HID-Profil abgemeldet."); return; }
+                if (nextRole == null) {
+                    connectionLost(wasRegistered ? "Android hat das HID-Profil abgemeldet."
+                        : "Android hat das HID-Profil nicht angemeldet. "
+                            + "Schließe bei Bedarf andere Bluetooth-Eingabe-Apps und versuche es erneut.");
+                    return;
+                }
                 role = nextRole;
                 nextRole = null;
                 register();
