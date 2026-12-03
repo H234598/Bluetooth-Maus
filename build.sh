@@ -16,10 +16,16 @@ tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 output_dir=$(dirname -- "$apk")
 check_destination() {
-    if [[ "$apk" == "$keystore" || "$apk" -ef "$keystore" ]]; then
+    local apk_path key_path work_path
+    {
+        IFS= read -r -d '' apk_path
+        IFS= read -r -d '' key_path
+        IFS= read -r -d '' work_path
+    } < <(realpath --canonicalize-missing --zero -- "$apk" "$keystore" "$work")
+    if [[ "$apk_path" == "$key_path" || "$apk" -ef "$keystore" ]]; then
         printf 'APK-Ziel und Signaturschlüssel müssen unterschiedliche Dateien sein: %s\n' "$apk" >&2
         exit 1
-    elif [[ "$apk" == */ || -d "$apk" || "$work" == "$apk" || "$work" == "$apk/"* ]]; then
+    elif [[ "$apk" == */ || -d "$apk" || "$work_path" == "$apk_path" || "$work_path" == "$apk_path/"* ]]; then
         printf 'APK-Ziel muss ein Dateipfad sein: %s\n' "$apk" >&2
         exit 1
     fi

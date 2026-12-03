@@ -24,7 +24,7 @@ Der Android-Vordergrunddienst führt den Test auch bei ausgeschaltetem Bildschir
 
 Die Bluetooth-HID-Geräterolle setzt Android 9 (API 28) und Unterstützung im Bluetooth-Stack des Senders voraus. Android verlangt auf neueren Geräten die Berechtigung **Geräte in der Nähe**. Installierbare Builds stehen unter [Releases](../../releases).
 
-Für einen lokalen Build benötigst du ein JDK mit `javac` und `keytool`, das Paket `platforms;android-36`, die Android SDK Build Tools 36.0.0 und `zip`. Setze `ANDROID_HOME` auf das SDK-Verzeichnis.
+Für einen lokalen Build benötigst du ein JDK mit `javac` und `keytool`, das Paket `platforms;android-36`, die Android SDK Build Tools 36.0.0, GNU `realpath` und `zip`. Setze `ANDROID_HOME` auf das SDK-Verzeichnis.
 
 ```bash
 ./build.sh build/work build/Bluetooth-Maus.apk
@@ -34,7 +34,7 @@ Der Build führt die Bewegungstests sowie die Tests für Rollen und Berichtsform
 
 Bei gleichem Quellstand, gleichen Build-Werkzeugen und gleichem Keystore erzeugt der Build eine bytegleiche APK. Das Skript ersetzt eine vorhandene APK erst, nachdem die Signatur der neuen Datei erfolgreich geprüft wurde. Verwende als APK-Ziel einen Dateipfad auf einem Dateisystem, das atomare Umbenennungen im Zielverzeichnis unterstützt.
 
-Mit dem JDK kannst du die Prüfung für den APK-Zielpfad und den Schutz des Signaturschlüssels ohne Android-SDK ausführen.
+Die Prüfung für den APK-Zielpfad und den Schutz des Signaturschlüssels benötigt das JDK und GNU `realpath`.
 
 ```bash
 bash tests/check-build-output.sh build/checks
