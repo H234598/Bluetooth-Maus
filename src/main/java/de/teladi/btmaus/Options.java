@@ -21,6 +21,10 @@ import de.teladi.btmaus.HidReports.Role;
 
 public final class Options extends Activity {
     private Spinner target, role;
+    private static final String STATE_TARGET = "targetAddress";
+    private static final String STATE_OPTIONS = "optionsVisible";
+    private static final String STATE_KEYBOARD = "showKeyboard";
+    private static final String STATE_LINKED = "wasLinked";
     private static final String CAT_PAWS = "cat_paws";
     private Switch enable, catPaws;
     private MouseButton leftMouse, rightMouse;
@@ -29,6 +33,7 @@ public final class Options extends Activity {
     private KeyboardView keyboard;
     private TextView status;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
+    private String initialTarget;
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
     private final BroadcastReceiver deviceChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { populate(); }
@@ -52,6 +57,14 @@ public final class Options extends Activity {
         if (Build.VERSION.SDK_INT < 28) {
             status.setText("Für die Bluetooth-Eingaberolle ist Android 9 oder neuer erforderlich.");
             return;
+        }
+
+        initialTarget = getPreferences(0).getString("address", "");
+        if (state != null) {
+            initialTarget = state.getString(STATE_TARGET, initialTarget);
+            optionsVisible = state.getBoolean(STATE_OPTIONS, true);
+            showKeyboard = state.getBoolean(STATE_KEYBOARD);
+            wasLinked = state.getBoolean(STATE_LINKED);
         }
 
         LinearLayout actions = new LinearLayout(this);
@@ -191,12 +204,15 @@ public final class Options extends Activity {
         return index >= 0 && index < devices.size() ? devices.get(index) : null;
     }
 
+    private String targetAddress() {
+        if (target.getAdapter() == null) return initialTarget;
+        BluetoothDevice selected = selectedDevice();
+        return selected == null ? "" : selected.getAddress();
+    }
+
     private void populate() {
         if (target == null) return;
-        BluetoothDevice previous = selectedDevice();
-        String selectedAddress = target.getAdapter() == null
-            ? getPreferences(0).getString("address", "")
-            : previous == null ? "" : previous.getAddress();
+        String selectedAddress = targetAddress();
         devices.clear();
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
         if (hasConnect() && adapter != null && adapter.isEnabled()) devices.addAll(adapter.getBondedDevices());
@@ -253,6 +269,15 @@ public final class Options extends Activity {
     private void releaseInput() {
         clearInputViews();
         if (MouseService.session != null) MouseService.session.releaseInput();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (target == null) return;
+        state.putString(STATE_TARGET, targetAddress());
+        state.putBoolean(STATE_OPTIONS, optionsVisible);
+        state.putBoolean(STATE_KEYBOARD, showKeyboard);
+        state.putBoolean(STATE_LINKED, wasLinked);
     }
 
     @Override protected void onResume() {
