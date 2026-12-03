@@ -2,6 +2,8 @@ package de.teladi.btmaus;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -35,7 +37,7 @@ public final class Options extends Activity {
     private static final String CAT_PAWS = "cat_paws";
     private Switch enable, catPaws;
     private MouseButton leftMouse, rightMouse;
-    private Button discover, connect, stop, showOptions, changeInput;
+    private Button discover, connect, stop, showOptions, changeInput, notificationSettings;
     private LinearLayout settings, mouse;
     private KeyboardView keyboard;
     private Touchpad touchpad;
@@ -140,12 +142,7 @@ public final class Options extends Activity {
         });
         discover = action(settings, "Kopplung vorbereiten", v -> {
             if (needsConnectPermission() || !hasAdvertise()) {
-                try {
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", getPackageName(), null)));
-                } catch (ActivityNotFoundException ignored) {
-                    status.setText("Öffne die App-Informationen in den Android-Einstellungen und erlaube „Geräte in der Nähe“.");
-                }
+                openAppSettings("Öffne die App-Informationen in den Android-Einstellungen und erlaube „Geräte in der Nähe“.");
                 return;
             }
             MouseService session = MouseService.session;
@@ -170,6 +167,7 @@ public final class Options extends Activity {
             MouseService session = MouseService.session;
             if (!rendering && session != null) session.setTesting(checked);
         });
+        notificationSettings = action(settings, "Test-Benachrichtigung erlauben", v -> openNotificationSettings());
         changeInput = action(compactKeyboard ? actions : box, "Tastatur anzeigen", v -> {
             releaseInput();
             showKeyboard = !showKeyboard;
@@ -228,6 +226,39 @@ public final class Options extends Activity {
             parent.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
         else parent.addView(button);
         return button;
+    }
+
+    private void openAppSettings(String fallback) {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException ignored) {
+            status.setText(fallback);
+        }
+    }
+
+    private String notificationSettingsAction() {
+        NotificationManager notifications = getSystemService(NotificationManager.class);
+        if (!notifications.areNotificationsEnabled()) return Settings.ACTION_APP_NOTIFICATION_SETTINGS;
+        NotificationChannel channel = notifications.getNotificationChannel(MouseService.CHANNEL);
+        return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE
+            ? Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS : null;
+    }
+
+    private void openNotificationSettings() {
+        String action = notificationSettingsAction();
+        if (action == null) {
+            render();
+            return;
+        }
+        Intent settings = new Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        if (Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS.equals(action))
+            settings.putExtra(Settings.EXTRA_CHANNEL_ID, MouseService.CHANNEL);
+        try {
+            startActivity(settings);
+        } catch (ActivityNotFoundException ignored) {
+            openAppSettings("Öffne die App-Informationen in den Android-Einstellungen und erlaube Benachrichtigungen.");
+        }
     }
 
     private void applyMouseAppearance(boolean paw) {
@@ -328,6 +359,7 @@ public final class Options extends Activity {
         catPaws.setVisibility(current.mouse ? View.VISIBLE : View.GONE);
         enable.setEnabled(linked && current.mouse);
         enable.setChecked(linked && session.testing);
+        notificationSettings.setVisibility(linked && current.mouse && notificationSettingsAction() != null ? View.VISIBLE : View.GONE);
         changeInput.setVisibility(linked && current == Role.COMBO ? View.VISIBLE : View.GONE);
         changeInput.setText(showKeyboard ? "Touchpad anzeigen" : "Tastatur anzeigen");
         mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
@@ -374,6 +406,8 @@ public final class Options extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(deviceChanges, filter, Context.RECEIVER_EXPORTED);
         else registerReceiver(deviceChanges, filter);
         populate();
+        MouseService session = MouseService.session;
+        if (session != null && session.testing) session.publishNotification();
     }
 
     @Override protected void onPause() {

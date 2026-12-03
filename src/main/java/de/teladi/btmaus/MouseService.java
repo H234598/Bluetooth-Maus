@@ -18,7 +18,7 @@ import static de.teladi.btmaus.HidReports.*;
 public final class MouseService extends Service {
     static final String STOP = "stop";
     private static final String STOP_TEST = "stop-test";
-    private static final String CHANNEL = "maustest";
+    static final String CHANNEL = "maustest";
     private static final String BLUETOOTH_PERMISSION_REQUIRED = "Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.";
     private static final int CONNECTION_CHECK_MS = 3_000;
     private static final int REJECTED_HID_CALLBACK_TIMEOUT_MS = 5_000;
@@ -104,6 +104,10 @@ public final class MouseService extends Service {
     private void display(String text) {
         status = text;
         if (refresh != null) refresh.run();
+        publishNotification();
+    }
+
+    void publishNotification() {
         if (!ending) getSystemService(NotificationManager.class).notify(1, notification());
     }
 
