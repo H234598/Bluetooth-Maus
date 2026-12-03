@@ -176,6 +176,10 @@ public final class MouseService extends Service {
         armTimeout(sent ? 45_000 : REJECTED_HID_CALLBACK_TIMEOUT_MS, message);
     }
 
+    void refreshPairingTimeout() {
+        if (pairingReady) armTimeout(240_000, "Die Kopplungsvorbereitung ist abgelaufen. Starte sie bei Bedarf erneut.");
+    }
+
     private void selectPeer(String address) {
         BluetoothDevice target = adapter.getRemoteDevice(address);
         if (target.getBondState() != BluetoothDevice.BOND_BONDED) {
@@ -321,7 +325,7 @@ public final class MouseService extends Service {
                 register();
             } else if (preparing) {
                 pairingReady = true;
-                armTimeout(240_000);
+                refreshPairingTimeout();
                 display(role + " bereit. Jetzt am Ziel koppeln und hier das Ziel auswählen.");
             } else selectPeer(peer.getAddress());
         }

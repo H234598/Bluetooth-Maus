@@ -137,8 +137,11 @@ public final class Options extends Activity {
         discover = action(settings, "Kopplung vorbereiten", v -> {
             MouseService session = MouseService.session;
             if (session == null) startForegroundService(service());
-            else if (session.pairingReady) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
-                .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120));
+            else if (session.pairingReady) {
+                startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                    .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120));
+                session.refreshPairingTimeout();
+            }
         });
         action(settings, "Bluetooth-Einstellungen", v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
 
