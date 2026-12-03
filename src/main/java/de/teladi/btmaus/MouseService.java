@@ -491,7 +491,15 @@ public final class MouseService extends Service {
     }
 
     private void rememberKeyboardLeds(BluetoothDevice device, byte report) {
-        keyboardLeds.put(device, (byte) (report & 0x1f));
+        byte leds = (byte) (report & 0x1f);
+        Byte previous = keyboardLeds.put(device, leds);
+        if (acceptsInput() && device.equals(peer) && refresh != null
+                && (previous == null || ((previous ^ leds) & CAPS_LOCK_LED) != 0)) refresh.run();
+    }
+
+    Boolean capsLockState() {
+        Byte leds = keyboardLeds.get(peer);
+        return leds == null ? null : (leds & CAPS_LOCK_LED) != 0;
     }
 
     private void applyPendingProtocol(BluetoothDevice device) {

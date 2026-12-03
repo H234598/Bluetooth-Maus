@@ -6,6 +6,8 @@ final class HidReports {
     static final int KEYBOARD_ID = 2;
     static final int BOOT_MOUSE_ID = 2;
     static final int BOOT_KEYBOARD_ID = 1;
+    static final int CAPS_LOCK_USAGE = 0x39;
+    static final int CAPS_LOCK_LED = 1 << 1;
 
     enum Role {
         MOUSE("Maus", true, false, 0x80),

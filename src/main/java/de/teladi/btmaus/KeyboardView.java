@@ -6,9 +6,11 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ToggleButton;
 import java.util.ArrayList;
+import static de.teladi.btmaus.HidReports.CAPS_LOCK_USAGE;
 
 final class KeyboardView extends LinearLayout {
     private final ArrayList<ToggleButton> modifiers = new ArrayList<>();
+    private final Button capsLock;
     private int activeModifiers;
     private Button pressed;
     private int pressedPointer = -1;
@@ -39,6 +41,8 @@ final class KeyboardView extends LinearLayout {
         addModifier(modifiersRow, "Alt", 4);
         addModifier(modifiersRow, "AltGr", 0x40);
         LinearLayout editing = row(typing);
+        capsLock = addKey(editing, "⇪", CAPS_LOCK_USAGE, 0);
+        showCapsLock(null);
         addKey(editing, ",", 0x36, 0).setContentDescription("Komma");
         addKey(editing, ".", 0x37, 0).setContentDescription("Punkt");
         addKey(editing, "-", 0x38, 0).setContentDescription("Bindestrich");
@@ -54,6 +58,14 @@ final class KeyboardView extends LinearLayout {
         addKey(arrows, "↓", 0x51, 0);
         addKey(arrows, "→", 0x4f, 0);
         addKey(shortcut, "⌫", 0x2a, 0);
+    }
+
+    void showCapsLock(Boolean enabled) {
+        boolean on = Boolean.TRUE.equals(enabled);
+        String label = on ? "⇪ an" : "⇪";
+        if (!label.contentEquals(capsLock.getText())) capsLock.setText(label);
+        String description = "Feststelltaste, " + (enabled == null ? "Status unbekannt" : on ? "an" : "aus");
+        if (!description.equals(capsLock.getContentDescription())) capsLock.setContentDescription(description);
     }
 
     private LinearLayout column(int weight) {

@@ -382,6 +382,7 @@ public final class Options extends Activity {
         changeInput.setText(showKeyboard ? "Touchpad anzeigen" : "Tastatur anzeigen");
         mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
         keyboard.setVisibility(linked && current.keyboard && (current != Role.COMBO || showKeyboard) ? View.VISIBLE : View.GONE);
+        keyboard.showCapsLock(linked && current.keyboard ? session.capsLockState() : null);
         String connectionStatus = session == null ? MouseService.status : session.activityStatus();
         if (needsConnect) connectionStatus = "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.";
         else if (bluetoothAdapter == null) connectionStatus = "Dieses Gerät hat keinen Bluetooth-Adapter.";

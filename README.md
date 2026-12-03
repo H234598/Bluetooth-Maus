@@ -12,6 +12,8 @@ Ein Finger auf dem Touchpad steuert den Zeiger. Ziehe mit zwei Fingern, um zu sc
 
 Die Rolle lässt sich in den Optionen bei laufender Verbindung ändern. Android meldet das HID-Profil neu an. Manche Empfänger speichern den Deskriptor der ersten Kopplung und brauchen dann eine neue Eingabeverbindung oder eine erneute Kopplung.
 
+**⇪** schaltet die Feststelltaste am Zielgerät um. **⇪ an** erscheint, sobald das Zielgerät bestätigt, dass die Feststelltaste aktiv ist.
+
 ## Bewegungstest
 
 Aktiviere **Zufällige Mausbewegung testen** in den Optionen der Rollen mit Maus. Alle zwei bis fünf Minuten sendet die App zwei zufällige Bewegungen über je zwei bis vier relative HID-Einheiten. Nach der zweiten Hinbewegung wartet die App auf dem Sender die gewählte Mindestpause von 5 bis 100 Millisekunden ab und sendet beide Gegenbewegungen in umgekehrter Reihenfolge. Trifft während der Pause eine manuelle Zeigerbewegung, ein Scrollschritt oder ein Maustastendruck ein, sendet die App die ausstehenden Gegenbewegungen sofort vor der manuellen Eingabe.
