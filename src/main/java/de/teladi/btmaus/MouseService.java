@@ -14,7 +14,7 @@ public final class MouseService extends Service {
     private static final String CHANNEL = "maustest";
     private static final int CONNECTION_CHECK_MS = 3_000;
     private static final int REJECTED_HID_CALLBACK_TIMEOUT_MS = 5_000;
-    private static final int DISCONNECT_FLUSH_MS = 400;
+    private static final int HID_FLUSH_MS = 400;
     private static final int[] CONNECT_RETRY_DELAYS_MS = {3_000, 6_000, 12_000};
     static MouseService session;
     static String status = "Getrennt";
@@ -37,11 +37,13 @@ public final class MouseService extends Service {
     private String timeoutMessage;
     private final Runnable timeout = () -> stop(timeoutMessage);
     private final Runnable checkConnection = this::checkConnection;
+    private final Runnable switchProfile = this::unregisterForRoleChange;
     private final Runnable begin = this::beginCycle;
     private final Runnable returnMotion = this::finishCycle;
     private int[][] pending;
     private int outstanding;
     private long nextCycleUptime;
+    private long hidFlushUntil;
     private boolean cycleWaitingForButtons;
 
     private void display(String text) {
@@ -188,22 +190,33 @@ public final class MouseService extends Service {
 
     void changeRole(Role requested) {
         if (ending || !registered || nextRole != null || role == requested) return;
-        setTesting(false);
-        releaseInput();
+        flushPendingInput();
         if (ending) return;
         timer.removeCallbacks(checkConnection);
         nextRole = requested;
         linked = pairingReady = false;
         display("Wechsle zu „" + requested + "“ …");
-        boolean sent = hid.unregisterApp();
-        armHidCallbackTimeout(sent, "Die Bestätigung für die Abmeldung des HID-Profils fehlt. Bitte erneut verbinden.");
+        if (hidFlushUntil > SystemClock.uptimeMillis()) timer.postAtTime(switchProfile, hidFlushUntil);
+        else unregisterForRoleChange();
+    }
+
+    private void unregisterForRoleChange() {
+        hidFlushUntil = 0;
+        try {
+            boolean sent = hid.unregisterApp();
+            armHidCallbackTimeout(sent, "Die Bestätigung für die Abmeldung des HID-Profils fehlt. Bitte erneut verbinden.");
+        } catch (SecurityException ignored) {
+            stop("Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.");
+        }
     }
 
     private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
         public void onAppStatusChanged(BluetoothDevice plugged, boolean available) {
-            if (ending || hid == null) return;
+            if (ending || hid == null || (available && nextRole != null)) return;
             registered = available;
             if (!available) {
+                timer.removeCallbacks(switchProfile);
+                hidFlushUntil = 0;
                 registrationRequested = false;
                 if (nextRole == null) { stop("Android hat das HID-Profil abgemeldet."); return; }
                 role = nextRole;
@@ -477,27 +490,30 @@ public final class MouseService extends Service {
         return true;
     }
 
+    private void flushPendingInput() {
+        boolean pendingInput = linked && (buttons != 0 || modifiers != 0 || key != 0 || outstanding != 0);
+        clearTest();
+        releaseInput();
+        // Android can otherwise tear down the link before the queued reports arrive.
+        if (pendingInput && !ending) hidFlushUntil = SystemClock.uptimeMillis() + HID_FLUSH_MS;
+    }
+
     private void stop(String message) {
         stop(message, false);
     }
 
     private void stop(String message, boolean userRequested) {
         if (ending) return;
-        boolean flush = userRequested && linked && (buttons != 0 || modifiers != 0 || key != 0 || outstanding != 0);
-        if (flush) {
-            clearTest();
-            releaseInput();
-            if (ending) return;
-        }
+        if (userRequested && linked) flushPendingInput();
+        if (ending) return;
         ending = true;
         timer.removeCallbacksAndMessages(null);
-        if (flush) {
+        if (userRequested && hidFlushUntil > SystemClock.uptimeMillis()) {
             display("Trenne …");
-            // Android can otherwise tear down the link before the queued reports arrive.
-            timer.postDelayed(() -> {
+            timer.postAtTime(() -> {
                 linked = false;
                 finishStop(message);
-            }, DISCONNECT_FLUSH_MS);
+            }, hidFlushUntil);
         } else {
             finishStop(message);
         }
