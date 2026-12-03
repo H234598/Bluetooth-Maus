@@ -15,18 +15,17 @@ CDPATH='' cd -- "$(dirname -- "$0")"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 output_dir=$(dirname -- "$apk")
-check_distinct_output() {
+check_destination() {
     if [[ "$apk" == "$keystore" || "$apk" -ef "$keystore" ]]; then
         printf 'APK-Ziel und Signaturschlüssel müssen unterschiedliche Dateien sein: %s\n' "$apk" >&2
         exit 1
+    elif [[ "$apk" == */ || -d "$apk" || "$work" == "$apk" || "$work" == "$apk/"* ]]; then
+        printf 'APK-Ziel muss ein Dateipfad sein: %s\n' "$apk" >&2
+        exit 1
     fi
 }
-check_distinct_output
+check_destination
 
-if [[ -d "$apk" ]]; then
-    printf 'APK-Ziel ist ein Verzeichnis: %s\n' "$apk" >&2
-    exit 1
-fi
 if [[ ! -f "$platform" || ! -r "$platform" ]]; then
     printf 'Android-SDK-Plattform android-36 fehlt oder ist nicht lesbar: %s\n' "$platform" >&2
     exit 1
@@ -39,6 +38,7 @@ for tool in aapt2 d8 zipalign apksigner; do
 done
 
 mkdir -p -- "$work" "$output_dir"
+check_destination
 scratch=$(mktemp -d "$work"/build.XXXXXXXX)
 temporary_dirs=("$scratch")
 trap 'rm -rf -- "${temporary_dirs[@]}"' EXIT
@@ -51,7 +51,7 @@ java -ea -cp "$scratch/tests" de.teladi.btmaus.HidReportsCheck
 "$tools/aapt2" link -I "$platform" --manifest src/main/AndroidManifest.xml --java "$scratch" \
     -o "$scratch/base.apk" "$scratch/resources.zip"
 javac --release 8 -classpath "$platform" -d "$scratch/classes" \
-    "$scratch/de/teladi/btmaus/R.java" src/main/java/de/teladi/btmaus/*.java
+    "$scratch/de/teladi/btmaus/R.java" src/main/java/de/teladi/btmaus/*.java tools/PublishApk.java
 "$tools/d8" --min-api 23 --lib "$platform" --output "$scratch/dex" \
     "$scratch/classes/de/teladi/btmaus/"*.class
 # ZIP records local time even when stripped of extended timestamps.
@@ -80,5 +80,5 @@ TZ=UTC "$tools/apksigner" sign --v4-signing-enabled false --ks "$keystore" \
     --ks-key-alias androiddebugkey --ks-pass pass:android --out "$publish/candidate.apk" "$scratch/aligned.apk"
 "$tools/apksigner" verify --verbose "$publish/candidate.apk"
 # Different paths may refer to a newly created keystore.
-check_distinct_output
-mv -f -- "$publish/candidate.apk" "$apk"
+check_destination
+java -cp "$scratch/classes" de.teladi.btmaus.build.PublishApk "$publish/candidate.apk" "$apk"
