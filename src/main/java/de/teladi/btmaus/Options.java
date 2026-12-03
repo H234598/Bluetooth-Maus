@@ -108,7 +108,10 @@ public final class Options extends Activity {
             optionsVisible = !optionsVisible;
             render();
         });
-        stop = action(actions, "Trennen", v -> startService(new Intent(this, MouseService.class).setAction(MouseService.STOP)));
+        stop = action(actions, "Trennen", v -> {
+            MouseService session = MouseService.session;
+            if (session != null) session.disconnect();
+        });
         settings = new LinearLayout(this);
         settings.setOrientation(LinearLayout.VERTICAL);
         box.addView(settings);

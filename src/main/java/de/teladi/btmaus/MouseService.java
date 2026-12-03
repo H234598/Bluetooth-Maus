@@ -3,6 +3,7 @@ package de.teladi.btmaus;
 import android.app.*;
 import android.bluetooth.*;
 import android.content.*;
+import android.net.Uri;
 import android.os.*;
 import android.text.format.DateFormat;
 import android.util.Log;
@@ -11,12 +12,13 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import static de.teladi.btmaus.HidReports.*;
 
 public final class MouseService extends Service {
-    static final String STOP = "stop";
+    private static final String STOP = "stop";
     private static final String STOP_TEST = "stop-test";
     static final String CHANNEL = "maustest";
     private static final String BLUETOOTH_PERMISSION_REQUIRED = "Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.";
@@ -38,6 +40,9 @@ public final class MouseService extends Service {
     private Executor hidCallbackExecutor;
     private BluetoothDevice peer;
     private PowerManager.WakeLock wake;
+    private final Uri sessionActionId = newActionId();
+    private Uri testActionId;
+    private PendingIntent disconnectAction, stopTestAction;
     private boolean registered, registrationRequested, ending;
     // Both protocol modes can wait for an identified host. Null means no pending request.
     private Boolean pendingBoot;
@@ -113,22 +118,27 @@ public final class MouseService extends Service {
         if (!ending) getSystemService(NotificationManager.class).notify(1, notification());
     }
 
+    private static Uri newActionId() {
+        return Uri.fromParts("btmaus-action", UUID.randomUUID().toString(), null);
+    }
+
+    private PendingIntent notificationAction(String action, Uri id) {
+        Intent intent = new Intent(this, MouseService.class).setAction(action).setData(id);
+        return PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private Notification notification() {
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         Intent showApp = Intent.makeMainActivity(new ComponentName(this, Options.class))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent open = PendingIntent.getActivity(this, 0, showApp, flags);
-        Intent stop = new Intent(this, MouseService.class).setAction(STOP);
+        if (disconnectAction == null) disconnectAction = notificationAction(STOP, sessionActionId);
         Notification.Builder builder = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("Bluetooth-Maus und Tastatur").setContentText(status).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true)
-            .addAction(new Notification.Action.Builder(null, "Trennen",
-                PendingIntent.getService(this, 1, stop, flags)).build());
-        if (testing) {
-            Intent stopTest = new Intent(this, MouseService.class).setAction(STOP_TEST);
-            builder.addAction(new Notification.Action.Builder(null, "Test beenden",
-                PendingIntent.getService(this, 2, stopTest, flags)).build());
-        }
+            .addAction(new Notification.Action.Builder(null, "Trennen", disconnectAction).build());
+        if (stopTestAction != null)
+            builder.addAction(new Notification.Action.Builder(null, "Test beenden", stopTestAction).build());
         long due = nextCycleWallTime();
         if (due != 0) builder.setWhen(due).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
         return builder.build();
@@ -149,13 +159,20 @@ public final class MouseService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if (intent == null || STOP.equals(intent.getAction())) {
-            stop("Getrennt", intent != null);
+        if (intent == null) {
+            stop("Getrennt");
             return START_NOT_STICKY;
         }
-        if (STOP_TEST.equals(intent.getAction())) {
+        String action = intent.getAction();
+        Uri actionId = intent.getData();
+        if (STOP.equals(action)) {
+            if (sessionActionId.equals(actionId)) disconnect();
+            else if (session != this) stopSelfResult(id);
+            return START_NOT_STICKY;
+        }
+        if (STOP_TEST.equals(action)) {
             if (session != this) stopSelfResult(id);
-            else if (!ending && testing) setTesting(false);
+            else if (!ending && testing && testActionId.equals(actionId)) setTesting(false);
             return START_NOT_STICKY;
         }
         try {
@@ -603,6 +620,8 @@ public final class MouseService extends Service {
             clearTest();
             if (acceptsInput()) display(connectedStatus());
         } else if (acceptsInput() && role.mouse && !testing) {
+            testActionId = newActionId();
+            stopTestAction = notificationAction(STOP_TEST, testActionId);
             testing = true;
             cycles = 0;
             wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "btmaus:lauf");
@@ -613,6 +632,11 @@ public final class MouseService extends Service {
 
     private void clearTest() {
         testing = false;
+        testActionId = null;
+        if (stopTestAction != null) {
+            stopTestAction.cancel();
+            stopTestAction = null;
+        }
         nextCycleUptime = 0;
         cycleWaitingForButtons = false;
         timer.removeCallbacks(begin);
@@ -704,6 +728,10 @@ public final class MouseService extends Service {
         stop(message);
     }
 
+    void disconnect() {
+        stop("Getrennt", true);
+    }
+
     private void stop(String message, boolean userRequested) {
         if (ending) return;
         if (userRequested && linked) flushPendingInput();
@@ -744,6 +772,7 @@ public final class MouseService extends Service {
         } catch (SecurityException ignored) {
             // The profile proxy is released even after a permission change.
         } finally {
+            if (disconnectAction != null) disconnectAction.cancel();
             closeProfile(BluetoothProfile.HID_DEVICE, hid);
             if (session == this) session = null;
             stopForeground(STOP_FOREGROUND_REMOVE);
