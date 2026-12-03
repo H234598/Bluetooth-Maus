@@ -261,7 +261,6 @@ public final class MouseService extends Service {
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
             if (ending) { closeProfile(profile, proxy); return; }
             hid = (BluetoothHidDevice) proxy;
-            display("Registriere " + role + " …");
             register();
         }
         public void onServiceDisconnected(int profile) {
@@ -282,6 +281,7 @@ public final class MouseService extends Service {
     }
 
     private void register() {
+        display("Registriere " + role + " …");
         bootHosts.clear();
         pendingBoot = false;
         keyboardLeds.clear();
