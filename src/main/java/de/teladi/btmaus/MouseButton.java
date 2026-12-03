@@ -16,7 +16,7 @@ final class MouseButton extends Button {
         setAllCaps(false);
         setOnClickListener(view -> {
             MouseService session = MouseService.session;
-            if (session != null) {
+            if (session != null && session != pressedSession) {
                 session.button(mask, true);
                 session.button(mask, false);
             }
