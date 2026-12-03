@@ -146,7 +146,9 @@ public final class Options extends Activity {
         mouse = new LinearLayout(this);
         mouse.setOrientation(LinearLayout.VERTICAL);
         box.addView(mouse);
-        mouse.addView(new Touchpad(this), new LinearLayout.LayoutParams(-1, dp(240)));
+        Touchpad touchpad = new Touchpad(this);
+        int maxTouchpadHeight = dp(240);
+        mouse.addView(touchpad, new LinearLayout.LayoutParams(-1, maxTouchpadHeight));
         LinearLayout buttons = new LinearLayout(this);
         mouse.addView(buttons);
         leftMouse = new MouseButton(this, "Linke Maustaste", 1);
@@ -158,6 +160,24 @@ public final class Options extends Activity {
             getPreferences(0).edit().putBoolean(CAT_PAWS, checked).apply();
             applyMouseAppearance(checked);
         });
+        View.OnLayoutChangeListener fitTouchpad = (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (mouse.getVisibility() != View.VISIBLE || scroll.getHeight() == 0) return;
+            int viewport = scroll.getHeight() - scroll.getPaddingTop() - scroll.getPaddingBottom();
+            int controls = status.getHeight() + actions.getHeight() + buttons.getHeight()
+                + box.getPaddingTop() + box.getPaddingBottom();
+            if (changeInput.getVisibility() == View.VISIBLE) controls += changeInput.getHeight();
+
+            int textHeight = touchpad.getLineHeight() * touchpad.getLineCount();
+            int minTouchpadHeight = Math.min(maxTouchpadHeight, Math.max(dp(72), textHeight));
+            int height = Math.max(minTouchpadHeight, Math.min(maxTouchpadHeight, viewport - controls));
+            if (touchpad.getLayoutParams().height != height) {
+                touchpad.getLayoutParams().height = height;
+                touchpad.requestLayout();
+            }
+        };
+        scroll.addOnLayoutChangeListener(fitTouchpad);
+        box.addOnLayoutChangeListener(fitTouchpad);
+
         keyboard = new KeyboardView(this);
         box.addView(keyboard);
         if (Build.VERSION.SDK_INT >= 31 && (!hasConnect() || !hasAdvertise())) requestPermissions(
