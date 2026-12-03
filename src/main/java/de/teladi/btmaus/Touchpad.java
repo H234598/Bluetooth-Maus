@@ -30,17 +30,18 @@ final class Touchpad extends TextView {
                 reset(event, -1);
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
+                move(event, event.getActionIndex());
                 reset(event, -1);
                 break;
             case MotionEvent.ACTION_POINTER_UP:
-                move(event);
+                move(event, -1);
                 reset(event, event.getActionIndex());
                 break;
             case MotionEvent.ACTION_MOVE:
-                move(event);
+                move(event, -1);
                 break;
             case MotionEvent.ACTION_UP:
-                move(event);
+                move(event, -1);
                 endGesture();
                 break;
             case MotionEvent.ACTION_CANCEL:
@@ -72,10 +73,11 @@ final class Touchpad extends TextView {
         remainderX = remainderY = scroll = 0;
     }
 
-    private void move(MotionEvent event) {
+    private void move(MotionEvent event, int excluded) {
         MouseService session = MouseService.session;
-        if (fingers != event.getPointerCount() || session == null) return;
-        float x = event.getX(), y = y(event, -1);
+        int activePointers = event.getPointerCount() - (excluded < 0 ? 0 : 1);
+        if (fingers != activePointers || session == null) return;
+        float x = event.getX(excluded == 0 ? 1 : 0), y = y(event, excluded);
         if (fingers == 1) {
             remainderX += (x - lastX) * scale;
             remainderY += (y - lastY) * scale;
