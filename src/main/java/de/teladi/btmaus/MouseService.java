@@ -231,7 +231,7 @@ public final class MouseService extends Service {
 
     private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
         public void onAppStatusChanged(BluetoothDevice plugged, boolean available) {
-            if (ending || hid == null || (available && nextRole != null)) return;
+            if (ending || hid == null || (available && (registered || nextRole != null))) return;
             registered = available;
             if (!available) {
                 timer.removeCallbacks(switchProfile);
