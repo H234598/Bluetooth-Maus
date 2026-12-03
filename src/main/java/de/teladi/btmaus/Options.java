@@ -91,11 +91,19 @@ public final class Options extends Activity {
         target.setContentDescription("Gekoppeltes Zielgerät");
         settings.addView(target);
         connect = action(settings, "Verbinden", v -> {
-            int index = target.getSelectedItemPosition();
-            if (index < 0 || index >= devices.size()) return;
-            String address = devices.get(index).getAddress();
+            BluetoothDevice selected = selectedDevice();
+            if (selected == null) return;
+            String address = selected.getAddress();
             getPreferences(0).edit().putString("address", address).apply();
             startForegroundService(service().putExtra("address", address));
+        });
+        target.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int index, long id) {
+                render();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {
+                render();
+            }
         });
         discover = action(settings, "Kopplung vorbereiten", v -> {
             MouseService session = MouseService.session;
@@ -178,16 +186,23 @@ public final class Options extends Activity {
         return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private BluetoothDevice selectedDevice() {
+        int index = target.getSelectedItemPosition() - 1;
+        return index >= 0 && index < devices.size() ? devices.get(index) : null;
+    }
+
     private void populate() {
         if (target == null) return;
-        int previous = target.getSelectedItemPosition();
-        String selectedAddress = previous >= 0 && previous < devices.size()
-            ? devices.get(previous).getAddress() : getPreferences(0).getString("address", "");
+        BluetoothDevice previous = selectedDevice();
+        String selectedAddress = target.getAdapter() == null
+            ? getPreferences(0).getString("address", "")
+            : previous == null ? "" : previous.getAddress();
         devices.clear();
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
         if (hasConnect() && adapter != null && adapter.isEnabled()) devices.addAll(adapter.getBondedDevices());
         devices.sort(Comparator.comparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
+        labels.add("Zielgerät auswählen …");
         int selected = 0;
         for (BluetoothDevice device : devices) {
             if (device.getAddress().equals(selectedAddress)) selected = labels.size();
@@ -195,7 +210,7 @@ public final class Options extends Activity {
             labels.add(name == null ? device.getAddress() : name + " · " + device.getAddress());
         }
         target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
-        if (!labels.isEmpty()) target.setSelection(selected);
+        target.setSelection(selected);
         render();
     }
 
@@ -214,7 +229,7 @@ public final class Options extends Activity {
         role.setEnabled(session == null || linked || session.pairingReady);
         boolean canSelect = session == null || session.pairingReady;
         target.setEnabled(canSelect);
-        connect.setEnabled(canSelect && !devices.isEmpty());
+        connect.setEnabled(canSelect && selectedDevice() != null);
         discover.setEnabled(canSelect && hasConnect() && hasAdvertise());
         discover.setText(session != null && session.pairingReady ? "Für Zielgeräte sichtbar machen" : "Kopplung vorbereiten");
         catPaws.setVisibility(current.mouse ? View.VISIBLE : View.GONE);

@@ -6,7 +6,7 @@ Verwende ein Android-Gerät als Bluetooth-Touchpad, Tastatur oder beides. Die Ap
 
 1. Wähle in der App die Rolle **Maus**, **Tastatur** oder **Maus und Tastatur**.
 2. Tippe für die erste Kopplung auf **Kopplung vorbereiten** und anschließend auf **Für Zielgeräte sichtbar machen**. Suche das Android-Gerät am Empfänger und bestätige die Kopplung.
-3. Wähle das gekoppelte Ziel in der App und tippe auf **Verbinden**. Wenn der Empfänger die Eingabeverbindung öffnen muss, verbinde dort während der Registrierung das HID-Profil.
+3. Wähle das gekoppelte Ziel in der App und tippe auf **Verbinden**. Die App merkt sich das zuletzt verbundene Gerät. Wenn es in der Liste der gekoppelten Geräte fehlt, bleibt die Zielauswahl offen. Wenn der Empfänger die Eingabeverbindung öffnen muss, verbinde dort während der Registrierung das HID-Profil.
 
 Ein Finger auf dem Touchpad steuert den Zeiger. Ziehe mit zwei Fingern, um zu scrollen. Halte die linke Maustaste mit einem Finger und bewege den anderen auf dem Touchpad, um zu ziehen. Mit **Katzenpfoten als Maustasten** in den Optionen erhalten beide Tasten ein Pfotensymbol. Die App speichert diese Einstellung. Die Bildschirmtastatur verwendet eine deutsche QWERTZ-Belegung. Stelle das passende Layout auch am Empfänger ein. Strg, Umschalt, Alt und AltGr gelten für die nächste Taste.
 
