@@ -22,7 +22,7 @@ Der Android-Vordergrunddienst führt den Test auch bei ausgeschaltetem Bildschir
 
 Die Bluetooth-HID-Geräterolle setzt Android 9 (API 28) und Unterstützung im Bluetooth-Stack des Senders voraus. Android verlangt auf neueren Geräten die Berechtigung **Geräte in der Nähe**. Installierbare Builds stehen unter [Releases](../../releases).
 
-Für einen lokalen Build benötigst du ein JDK mit `javac`, `jar` und `keytool`, das Paket `platforms;android-36`, die Android SDK Build Tools 36.0.0 und `zip`. Setze `ANDROID_HOME` auf das SDK-Verzeichnis.
+Für einen lokalen Build benötigst du ein JDK mit `javac` und `keytool`, das Paket `platforms;android-36`, die Android SDK Build Tools 36.0.0 und `zip`. Setze `ANDROID_HOME` auf das SDK-Verzeichnis.
 
 ```bash
 ./build.sh "$PWD/build/work" "$PWD/build/Bluetooth-Maus.apk"

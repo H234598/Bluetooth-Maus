@@ -40,8 +40,8 @@ java -ea -cp "$scratch/tests" de.teladi.btmaus.HidReportsCheck
     -o "$scratch/base.apk" "$scratch/resources.zip"
 javac --release 8 -classpath "$platform" -d "$scratch/classes" \
     "$scratch/de/teladi/btmaus/R.java" src/main/java/de/teladi/btmaus/*.java
-jar cf "$scratch/classes.jar" -C "$scratch/classes" .
-"$tools/d8" --min-api 23 --lib "$platform" --output "$scratch/dex" "$scratch/classes.jar"
+"$tools/d8" --min-api 23 --lib "$platform" --output "$scratch/dex" \
+    "$scratch/classes/de/teladi/btmaus/"*.class
 # ZIP records local time even when stripped of extended timestamps.
 TZ=UTC touch -t 200001010000.00 "$scratch/dex/classes.dex"
 TZ=UTC zip -qXj "$scratch/base.apk" "$scratch/dex/classes.dex"
