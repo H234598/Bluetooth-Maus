@@ -12,6 +12,7 @@ public final class MouseService extends Service {
     static final String STOP = "stop";
     private static final String CHANNEL = "maustest";
     private static final int CONNECTION_CHECK_MS = 3_000;
+    private static final int REJECTED_HID_CALLBACK_TIMEOUT_MS = 5_000;
     private static final int[] CONNECT_RETRY_DELAYS_MS = {3_000, 6_000, 12_000};
     static MouseService session;
     static String status = "Getrennt";
@@ -31,7 +32,8 @@ public final class MouseService extends Service {
     private BluetoothDevice keyboardLedHost;
     private byte keyboardLeds;
     private int connectAttempts;
-    private final Runnable timeout = () -> stop("Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
+    private String timeoutMessage;
+    private final Runnable timeout = () -> stop(timeoutMessage);
     private final Runnable checkConnection = this::checkConnection;
     private final Runnable begin = this::beginCycle;
     private final Runnable returnMotion = this::finishCycle;
@@ -89,8 +91,18 @@ public final class MouseService extends Service {
     }
 
     private void armTimeout(long duration) {
+        armTimeout(duration, "Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
+    }
+
+    private void armTimeout(long duration, String message) {
         timer.removeCallbacks(timeout);
+        timeoutMessage = message;
         timer.postDelayed(timeout, duration);
+    }
+
+    private void armHidCallbackTimeout(boolean sent, String message) {
+        // Some Android builds still confirm a request after returning false.
+        armTimeout(sent ? 45_000 : REJECTED_HID_CALLBACK_TIMEOUT_MS, message);
     }
 
     private void selectPeer(String address) {
@@ -152,7 +164,9 @@ public final class MouseService extends Service {
         BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
             "Bluetooth-Eingabe · " + role, role.label, "Bluetooth-Maus",
             role.subclass, role.descriptor());
-        hid.registerApp(sdp, null, null, getMainExecutor(), callback);
+        boolean sent = hid.registerApp(sdp, null, null, getMainExecutor(), callback);
+        armHidCallbackTimeout(sent, "Die Bestätigung für die Anmeldung des HID-Profils fehlt. "
+            + "Schließe bei Bedarf andere Bluetooth-Eingabe-Apps und versuche es erneut.");
     }
 
     void changeRole(Role requested) {
@@ -164,8 +178,8 @@ public final class MouseService extends Service {
         nextRole = requested;
         linked = pairingReady = false;
         display("Wechsle zu „" + requested + "“ …");
-        armTimeout(45_000);
-        hid.unregisterApp();
+        boolean sent = hid.unregisterApp();
+        armHidCallbackTimeout(sent, "Die Bestätigung für die Abmeldung des HID-Profils fehlt. Bitte erneut verbinden.");
     }
 
     private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
