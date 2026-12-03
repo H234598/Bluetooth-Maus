@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import static de.teladi.btmaus.HidReports.*;
 
 public final class MouseService extends Service {
@@ -45,10 +46,11 @@ public final class MouseService extends Service {
     private final Runnable checkConnection = this::checkConnection;
     private final Runnable switchProfile = this::unregisterForRoleChange;
     private final Runnable begin = this::beginCycle;
-    private final Runnable returnMotion = this::finishCycle;
+    private final Runnable returnMotion = this::finishScheduledCycle;
     private int[][] pending;
     private int outstanding;
     private long nextCycleUptime;
+    private long returnAtNanos;
     private long hidFlushUntil;
     private boolean cycleWaitingForButtons;
 
@@ -508,11 +510,23 @@ public final class MouseService extends Service {
         outstanding = 1;
         if (!sendStep(pending[1])) return;
         outstanding = 2;
-        timer.postDelayed(returnMotion, motion.pauseMs());
+        int pause = motion.pauseMs();
+        returnAtNanos = SystemClock.elapsedRealtimeNanos() + TimeUnit.MILLISECONDS.toNanos(pause);
+        timer.postDelayed(returnMotion, pause);
     }
 
     private void resumeWaitingCycle() {
         if (cycleWaitingForButtons && buttons == 0 && !ending) beginCycle();
+    }
+
+    private void finishScheduledCycle() {
+        long remaining = returnAtNanos - SystemClock.elapsedRealtimeNanos();
+        if (remaining > 0) {
+            // Handler deadlines have millisecond resolution.
+            timer.postDelayed(returnMotion, TimeUnit.NANOSECONDS.toMillis(remaining) + 1);
+            return;
+        }
+        finishCycle();
     }
 
     private boolean finishCycle() {
