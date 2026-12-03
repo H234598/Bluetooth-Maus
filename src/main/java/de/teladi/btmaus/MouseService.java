@@ -395,7 +395,7 @@ public final class MouseService extends Service {
         }
         public void onGetReport(BluetoothDevice device, byte type, byte id, int limit) {
             handleReport(device, () -> {
-                if (isReportHost(device)) {
+                if (acceptReportFrom(device)) {
                     if (type != BluetoothHidDevice.REPORT_TYPE_INPUT
                             && !(role.keyboard && type == BluetoothHidDevice.REPORT_TYPE_OUTPUT)) {
                         hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM);
@@ -428,7 +428,7 @@ public final class MouseService extends Service {
         }
         public void onSetReport(BluetoothDevice device, byte type, byte id, byte[] data) {
             handleReport(device, () -> {
-                if (!isReportHost(device)) {
+                if (!acceptReportFrom(device)) {
                     hid.reportError(device, BluetoothHidDevice.ERROR_RSP_NOT_READY);
                 } else if (!role.keyboard || type != BluetoothHidDevice.REPORT_TYPE_OUTPUT) {
                     hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM);
@@ -444,7 +444,7 @@ public final class MouseService extends Service {
         }
         public void onInterruptData(BluetoothDevice device, byte id, byte[] data) {
             handleReport(device, () -> {
-                if (role.keyboard && id == keyboardReportId(device) && data.length == 1 && isReportHost(device))
+                if (role.keyboard && data.length == 1 && acceptReportFrom(device) && id == keyboardReportId(device))
                     rememberKeyboardLeds(device, data[0]);
             });
         }
@@ -459,8 +459,11 @@ public final class MouseService extends Service {
         handle.run();
     }
 
-    private boolean isReportHost(BluetoothDevice device) {
-        return device.equals(peer) || (pairingReady && device.getBondState() == BluetoothDevice.BOND_BONDED);
+    private boolean acceptReportFrom(BluetoothDevice device) {
+        if (!device.equals(peer) && (!pairingReady || device.getBondState() != BluetoothDevice.BOND_BONDED)) return false;
+        // A report can identify the host of an earlier anonymous protocol change.
+        rememberBootPeer(device);
+        return true;
     }
 
     private void rememberKeyboardLeds(BluetoothDevice device, byte report) {
