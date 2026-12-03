@@ -38,7 +38,9 @@ public final class MouseService extends Service {
     private Executor hidCallbackExecutor;
     private BluetoothDevice peer;
     private PowerManager.WakeLock wake;
-    private boolean registered, registrationRequested, ending, pendingBoot;
+    private boolean registered, registrationRequested, ending;
+    // Both protocol modes can wait for an identified host. Null means no pending request.
+    private Boolean pendingBoot;
     private Role nextRole;
     private int buttons, modifiers, key, cycles;
     private final Set<BluetoothDevice> bootHosts = new HashSet<>();
@@ -296,7 +298,7 @@ public final class MouseService extends Service {
     private void register() {
         display("Registriere " + role + " …");
         bootHosts.clear();
-        pendingBoot = false;
+        pendingBoot = null;
         keyboardLeds.clear();
         registrationRequested = true;
         BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
@@ -376,9 +378,9 @@ public final class MouseService extends Service {
             if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 bootHosts.remove(device);
                 keyboardLeds.remove(device);
-                pendingBoot = false;
-            } else if (state == BluetoothProfile.STATE_CONNECTED) {
-                rememberBootPeer(device);
+                if (peer == null || device.equals(peer)) pendingBoot = null;
+            } else if (state == BluetoothProfile.STATE_CONNECTED && (peer == null || device.equals(peer))) {
+                applyPendingProtocol(device);
             }
             if (preparing) return;
             if (!device.equals(peer)) {
@@ -401,7 +403,7 @@ public final class MouseService extends Service {
                 // A host can negotiate on the control channel before Android binds a peer.
                 pendingBoot = boot;
             } else {
-                pendingBoot = false;
+                if (peer == null || device.equals(peer)) pendingBoot = null;
                 boolean changed = boot ? bootHosts.add(device) : bootHosts.remove(device);
                 if (changed && acceptsInput() && device.equals(peer)) sendInputState();
             }
@@ -475,7 +477,7 @@ public final class MouseService extends Service {
     private boolean acceptReportFrom(BluetoothDevice device) {
         if (!device.equals(peer) && (!pairingReady || device.getBondState() != BluetoothDevice.BOND_BONDED)) return false;
         // A report can identify the host of an earlier anonymous protocol change.
-        rememberBootPeer(device);
+        applyPendingProtocol(device);
         return true;
     }
 
@@ -483,11 +485,11 @@ public final class MouseService extends Service {
         keyboardLeds.put(device, (byte) (report & 0x1f));
     }
 
-    private void rememberBootPeer(BluetoothDevice device) {
-        if (pendingBoot) {
-            bootHosts.add(device);
-            pendingBoot = false;
-        }
+    private void applyPendingProtocol(BluetoothDevice device) {
+        if (pendingBoot == null) return;
+        if (pendingBoot) bootHosts.add(device);
+        else bootHosts.remove(device);
+        pendingBoot = null;
     }
 
     private boolean boot() { return bootHosts.contains(peer); }
@@ -500,7 +502,7 @@ public final class MouseService extends Service {
 
     private void connected() {
         if (linked) return;
-        rememberBootPeer(peer);
+        applyPendingProtocol(peer);
         linked = true;
         buttons = modifiers = key = 0;
         timer.removeCallbacks(timeout);
