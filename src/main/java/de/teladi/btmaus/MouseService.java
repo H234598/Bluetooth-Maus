@@ -233,15 +233,26 @@ public final class MouseService extends Service {
 
     private final BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
-            if (ending) { adapter.closeProfileProxy(profile, proxy); return; }
+            if (ending) { closeProfile(profile, proxy); return; }
             hid = (BluetoothHidDevice) proxy;
             register();
         }
         public void onServiceDisconnected(int profile) {
+            BluetoothHidDevice proxy = hid;
             hid = null;
             connectionLost("Bluetooth-Dienst getrennt.");
+            closeProfile(profile, proxy);
         }
     };
+
+    private void closeProfile(int profile, BluetoothProfile proxy) {
+        if (proxy == null) return;
+        try {
+            adapter.closeProfileProxy(profile, proxy);
+        } catch (SecurityException denied) {
+            Log.w("BluetoothMaus", "Bluetooth-Profil konnte nicht freigegeben werden.", denied);
+        }
+    }
 
     private void register() {
         bootHosts.clear();
@@ -652,7 +663,7 @@ public final class MouseService extends Service {
         } catch (SecurityException ignored) {
             // The profile proxy is released even after a permission change.
         } finally {
-            if (hid != null) adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid);
+            closeProfile(BluetoothProfile.HID_DEVICE, hid);
             if (session == this) session = null;
             stopForeground(STOP_FOREGROUND_REMOVE);
             if (refresh != null) refresh.run();
