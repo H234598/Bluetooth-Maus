@@ -38,12 +38,15 @@ final class KeyboardView extends LinearLayout {
         addModifier(modifiersRow, "Umschalt", 2);
         addModifier(modifiersRow, "Alt", 4);
         addModifier(modifiersRow, "AltGr", 0x40);
-        LinearLayout editing = compact ? row(controls) : modifiersRow;
+        LinearLayout editing = row(typing);
+        addKey(editing, ",", 0x36, 0).setContentDescription("Komma");
+        addKey(editing, ".", 0x37, 0).setContentDescription("Punkt");
+        addKey(editing, "-", 0x38, 0).setContentDescription("Bindestrich");
         addKey(editing, "Leer", 0x2c, 0);
         addKey(editing, "Eingabe", 0x28, 0);
 
-        LinearLayout arrows = row(controls);
-        LinearLayout shortcut = compact ? editing : arrows;
+        LinearLayout shortcut = row(controls);
+        LinearLayout arrows = compact ? row(controls) : shortcut;
         addKey(shortcut, "Esc", 0x29, 0);
         addKey(shortcut, "Tab", 0x2b, 0);
         addKey(arrows, "←", 0x50, 0);
@@ -115,7 +118,7 @@ final class KeyboardView extends LinearLayout {
         configure(row, button);
     }
 
-    private void addKey(LinearLayout row, String label, int usage, int extraModifiers) {
+    private Button addKey(LinearLayout row, String label, int usage, int extraModifiers) {
         Button button = new Button(getContext());
         button.setText(label);
         button.setOnClickListener(v -> {
@@ -129,6 +132,7 @@ final class KeyboardView extends LinearLayout {
         });
         button.setOnTouchListener((v, event) -> touchKey(button, usage, extraModifiers, event));
         configure(row, button);
+        return button;
     }
 
     private boolean touchKey(Button button, int usage, int extraModifiers, MotionEvent event) {
