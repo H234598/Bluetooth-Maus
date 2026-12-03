@@ -19,6 +19,7 @@ import static de.teladi.btmaus.HidReports.*;
 public final class MouseService extends Service {
     static final String STOP = "stop";
     private static final String CHANNEL = "maustest";
+    private static final String BLUETOOTH_PERMISSION_REQUIRED = "Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.";
     private static final int CONNECTION_CHECK_MS = 3_000;
     private static final int REJECTED_HID_CALLBACK_TIMEOUT_MS = 5_000;
     private static final int HID_FLUSH_MS = 400;
@@ -210,7 +211,7 @@ public final class MouseService extends Service {
             }
             timer.postDelayed(checkConnection, nextCheck);
         } catch (SecurityException e) {
-            stop("Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.");
+            stop(BLUETOOTH_PERMISSION_REQUIRED);
         }
     }
 
@@ -243,9 +244,13 @@ public final class MouseService extends Service {
                 });
             }
         };
-        boolean sent = hid.registerApp(sdp, null, null, hidCallbackExecutor, callback);
-        armHidCallbackTimeout(sent, "Die Bestätigung für die Anmeldung des HID-Profils fehlt. "
-            + "Schließe bei Bedarf andere Bluetooth-Eingabe-Apps und versuche es erneut.");
+        try {
+            boolean sent = hid.registerApp(sdp, null, null, hidCallbackExecutor, callback);
+            armHidCallbackTimeout(sent, "Die Bestätigung für die Anmeldung des HID-Profils fehlt. "
+                + "Schließe bei Bedarf andere Bluetooth-Eingabe-Apps und versuche es erneut.");
+        } catch (SecurityException e) {
+            stop(BLUETOOTH_PERMISSION_REQUIRED);
+        }
     }
 
     void changeRole(Role requested) {
@@ -266,7 +271,7 @@ public final class MouseService extends Service {
             boolean sent = hid.unregisterApp();
             armHidCallbackTimeout(sent, "Die Bestätigung für die Abmeldung des HID-Profils fehlt. Bitte erneut verbinden.");
         } catch (SecurityException ignored) {
-            stop("Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.");
+            stop(BLUETOOTH_PERMISSION_REQUIRED);
         }
     }
 
@@ -387,7 +392,7 @@ public final class MouseService extends Service {
         try {
             handle.run();
         } catch (SecurityException e) {
-            stop("Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.");
+            stop(BLUETOOTH_PERMISSION_REQUIRED);
         }
     }
 
