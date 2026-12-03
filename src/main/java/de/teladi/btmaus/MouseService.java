@@ -14,6 +14,7 @@ public final class MouseService extends Service {
     private static final String CHANNEL = "maustest";
     private static final int CONNECTION_CHECK_MS = 3_000;
     private static final int REJECTED_HID_CALLBACK_TIMEOUT_MS = 5_000;
+    private static final int DISCONNECT_FLUSH_MS = 400;
     private static final int[] CONNECT_RETRY_DELAYS_MS = {3_000, 6_000, 12_000};
     static MouseService session;
     static String status = "Getrennt";
@@ -75,7 +76,7 @@ public final class MouseService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent == null || STOP.equals(intent.getAction())) {
-            stop("Getrennt");
+            stop("Getrennt", intent != null);
             return START_NOT_STICKY;
         }
         try {
@@ -477,9 +478,32 @@ public final class MouseService extends Service {
     }
 
     private void stop(String message) {
+        stop(message, false);
+    }
+
+    private void stop(String message, boolean userRequested) {
         if (ending) return;
+        boolean flush = userRequested && linked && (buttons != 0 || modifiers != 0 || key != 0 || outstanding != 0);
+        if (flush) {
+            clearTest();
+            releaseInput();
+            if (ending) return;
+        }
         ending = true;
         timer.removeCallbacksAndMessages(null);
+        if (flush) {
+            display("Trenne …");
+            // Android can otherwise tear down the link before the queued reports arrive.
+            timer.postDelayed(() -> {
+                linked = false;
+                finishStop(message);
+            }, DISCONNECT_FLUSH_MS);
+        } else {
+            finishStop(message);
+        }
+    }
+
+    private void finishStop(String message) {
         display(message);
         stopSelf();
     }
