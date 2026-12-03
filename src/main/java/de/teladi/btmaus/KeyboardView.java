@@ -144,6 +144,8 @@ final class KeyboardView extends LinearLayout {
                 MouseService session = MouseService.session;
                 if (session == null) return false;
                 if (pressed != null) releaseKey(pressed);
+                // Sending the release can end the session and reset the keyboard synchronously.
+                if (!session.acceptsInput()) return true;
                 pressed = button;
                 pressedPointer = event.getPointerId(event.getActionIndex());
                 pressedSession = session;
