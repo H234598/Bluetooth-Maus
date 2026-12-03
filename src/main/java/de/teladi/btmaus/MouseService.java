@@ -183,8 +183,14 @@ public final class MouseService extends Service {
     }
 
     private String peerLabel() {
-        String name = peer.getName();
-        return name == null || name.trim().isEmpty() ? peer.getAddress() : name;
+        return deviceLabel(peer);
+    }
+
+    static String deviceLabel(BluetoothDevice device) {
+        String alias = Build.VERSION.SDK_INT >= 30 ? device.getAlias() : null;
+        if (alias != null && !alias.trim().isEmpty()) return alias;
+        String name = device.getName();
+        return name == null || name.trim().isEmpty() ? device.getAddress() : name;
     }
 
     private void checkConnection() {

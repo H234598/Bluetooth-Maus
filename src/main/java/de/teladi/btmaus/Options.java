@@ -256,9 +256,10 @@ public final class Options extends Activity {
         labels.add("Zielgerät auswählen …");
         int selected = 0;
         for (BluetoothDevice device : devices) {
-            if (device.getAddress().equals(selectedAddress)) selected = labels.size();
-            String name = device.getName();
-            labels.add(name == null ? device.getAddress() : name + " · " + device.getAddress());
+            String address = device.getAddress();
+            if (address.equals(selectedAddress)) selected = labels.size();
+            String label = MouseService.deviceLabel(device);
+            labels.add(label.equals(address) ? address : label + " · " + address);
         }
         target.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
         target.setSelection(selected);
