@@ -6,7 +6,6 @@ import android.content.*;
 import android.os.*;
 import android.text.format.DateFormat;
 import android.util.Log;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -382,9 +381,7 @@ public final class MouseService extends Service {
     };
 
     private void replyReport(BluetoothDevice device, byte type, byte id, int limit, byte[] payload) {
-        // The Bluetooth buffer size includes the report ID, which Android sends separately.
-        if (limit > 0 && limit < payload.length + 1) payload = Arrays.copyOf(payload, limit - 1);
-        hid.replyReport(device, type, id, payload);
+        hid.replyReport(device, type, id, limitReportData(payload, limit));
     }
 
     private void handleReport(BluetoothDevice device, Runnable handle) {

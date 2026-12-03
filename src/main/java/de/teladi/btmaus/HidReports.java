@@ -43,6 +43,11 @@ final class HidReports {
         return new byte[] {(byte) modifiers, 0, (byte) usage, 0, 0, 0, 0, 0};
     }
 
+    static byte[] limitReportData(byte[] data, int bufferSize) {
+        // Android passes 0 when the request has no size limit. Positive limits include the report ID.
+        return bufferSize > 0 && bufferSize <= data.length ? Arrays.copyOf(data, bufferSize - 1) : data;
+    }
+
     // Report ID 1, three buttons, relative X/Y and vertical wheel.
     private static final byte[] MOUSE_DESCRIPTOR = new byte[] {
         0x05, 0x01, 0x09, 0x02, (byte) 0xa1, 0x01, (byte) 0x85, 0x01,
