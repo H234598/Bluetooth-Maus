@@ -31,20 +31,28 @@ final class Touchpad extends TextView {
                 reset(event, -1);
                 break;
             case MotionEvent.ACTION_POINTER_UP:
+                move(event);
                 reset(event, event.getActionIndex());
                 break;
             case MotionEvent.ACTION_MOVE:
                 move(event);
                 break;
             case MotionEvent.ACTION_UP:
+                move(event);
+                endGesture();
+                break;
             case MotionEvent.ACTION_CANCEL:
-                fingers = 0;
-                getParent().requestDisallowInterceptTouchEvent(false);
+                endGesture();
                 break;
             default:
                 break;
         }
         return true;
+    }
+
+    private void endGesture() {
+        fingers = 0;
+        getParent().requestDisallowInterceptTouchEvent(false);
     }
 
     private float y(MotionEvent event, int excluded) {
