@@ -27,9 +27,9 @@ Die Bluetooth-HID-Geräterolle setzt Android 9 (API 28) und Unterstützung im Bl
 Für einen lokalen Build benötigst du ein JDK mit `javac` und `keytool`, das Paket `platforms;android-36`, die Android SDK Build Tools 36.0.0 und `zip`. Setze `ANDROID_HOME` auf das SDK-Verzeichnis.
 
 ```bash
-./build.sh "$PWD/build/work" "$PWD/build/Bluetooth-Maus.apk"
+./build.sh build/work build/Bluetooth-Maus.apk
 ```
 
-Der Build führt die Bewegungstests sowie die Tests für Rollen und Berichtsformate aus. Er signiert mit dem lokalen Android-Debugschlüssel. `BTMAUS_DEBUG_KEYSTORE` kann einen alternativen Debug-Keystore festlegen. Geräte verlangen für ein direktes Update dieselbe Signatur wie bei der vorhandenen Installation.
+Der Build führt die Bewegungstests sowie die Tests für Rollen und Berichtsformate aus. Er signiert mit dem lokalen Android-Debugschlüssel. `BTMAUS_DEBUG_KEYSTORE` kann einen alternativen Debug-Keystore festlegen. Relative Pfade für Arbeitsverzeichnis, APK, SDK und Keystore beziehen sich auf das Verzeichnis, aus dem du das Skript aufrufst. Geräte verlangen für ein direktes Update dieselbe Signatur wie bei der vorhandenen Installation.
 
 Bei gleichem Quellstand, gleichen Build-Werkzeugen und gleichem Keystore erzeugt der Build eine bytegleiche APK. Das Skript ersetzt eine vorhandene APK erst, nachdem die Signatur der neuen Datei erfolgreich geprüft wurde.

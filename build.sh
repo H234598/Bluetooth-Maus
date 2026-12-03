@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
 work=${1:?Arbeitsverzeichnis angeben}
 apk=${2:?APK-Zielpfad angeben}
 sdk=${ANDROID_HOME:-"$HOME/.local/share/android-sdk"}
+keystore=${BTMAUS_DEBUG_KEYSTORE:-"$HOME/.android/debug.keystore"}
+
+# Resolve caller-supplied paths before entering the source directory.
+for path_variable in work apk sdk keystore; do
+    if [[ ${!path_variable} != /* ]]; then
+        printf -v "$path_variable" '%s/%s' "$PWD" "${!path_variable}"
+    fi
+done
+CDPATH='' cd -- "$(dirname -- "$0")"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
-keystore=${BTMAUS_DEBUG_KEYSTORE:-"$HOME/.android/debug.keystore"}
 output_dir=$(dirname -- "$apk")
 mkdir -p -- "$work" "$output_dir"
 if [[ -d "$apk" ]]; then
