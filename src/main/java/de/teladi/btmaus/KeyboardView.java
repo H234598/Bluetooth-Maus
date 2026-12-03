@@ -61,12 +61,22 @@ final class KeyboardView extends LinearLayout {
     }
 
     void reset() {
+        clearPressedKey();
+        consumeModifiers();
+    }
+
+    private void clearPressedKey() {
         if (pressed != null) pressed.setPressed(false);
         pressed = null;
         pressedPointer = -1;
         pressedSession = null;
+    }
+
+    private int consumeModifiers() {
+        int selected = activeModifiers;
         for (ToggleButton modifier : modifiers) modifier.setChecked(false);
         activeModifiers = 0;
+        return selected;
     }
 
     private LinearLayout row(LinearLayout column) {
@@ -109,12 +119,13 @@ final class KeyboardView extends LinearLayout {
         Button button = new Button(getContext());
         button.setText(label);
         button.setOnClickListener(v -> {
+            if (pressed != null) return;
+            int selected = consumeModifiers() | extraModifiers;
             MouseService session = MouseService.session;
             if (session != null) {
-                session.key(activeModifiers | extraModifiers, usage);
+                session.key(selected, usage);
                 session.key(0, 0);
             }
-            reset();
         });
         button.setOnTouchListener((v, event) -> touchKey(button, usage, extraModifiers, event));
         configure(row, button);
@@ -131,7 +142,7 @@ final class KeyboardView extends LinearLayout {
                 pressedSession = session;
                 button.setPressed(true);
                 button.getParent().requestDisallowInterceptTouchEvent(true);
-                session.key(activeModifiers | extraModifiers, usage);
+                session.key(consumeModifiers() | extraModifiers, usage);
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
@@ -149,7 +160,7 @@ final class KeyboardView extends LinearLayout {
     private void releaseKey(Button button) {
         if (pressed != button) return;
         MouseService session = pressedSession;
-        reset();
+        clearPressedKey();
         if (session != null && session == MouseService.session) session.key(0, 0);
     }
 }
