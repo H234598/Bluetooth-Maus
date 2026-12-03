@@ -132,13 +132,16 @@ final class KeyboardView extends LinearLayout {
     }
 
     private boolean touchKey(Button button, int usage, int extraModifiers, MotionEvent event) {
-        switch (event.getActionMasked()) {
+        int action = event.getActionMasked();
+        switch (action) {
             case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (pressed == button && action == MotionEvent.ACTION_POINTER_DOWN) break;
                 MouseService session = MouseService.session;
                 if (session == null) return false;
                 if (pressed != null) releaseKey(pressed);
                 pressed = button;
-                pressedPointer = event.getPointerId(0);
+                pressedPointer = event.getPointerId(event.getActionIndex());
                 pressedSession = session;
                 button.setPressed(true);
                 button.getParent().requestDisallowInterceptTouchEvent(true);
