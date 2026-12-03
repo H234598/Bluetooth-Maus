@@ -35,7 +35,7 @@ final class Touchpad extends TextView {
                 reset(event, -1);
                 break;
             case MotionEvent.ACTION_POINTER_UP:
-                move(event, -1);
+                if ((event.getFlags() & MotionEvent.FLAG_CANCELED) == 0) move(event, -1);
                 reset(event, event.getActionIndex());
                 break;
             case MotionEvent.ACTION_MOVE:
