@@ -58,7 +58,9 @@ public final class MouseService extends Service {
 
     private Notification notification() {
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Options.class), flags);
+        Intent showApp = Intent.makeMainActivity(new ComponentName(this, Options.class))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent open = PendingIntent.getActivity(this, 0, showApp, flags);
         Intent stop = new Intent(this, MouseService.class).setAction(STOP);
         Notification.Builder builder = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("Bluetooth-Maus und Tastatur").setContentText(status).setContentIntent(open)
