@@ -353,6 +353,10 @@ public final class MouseService extends Service {
                 else display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
             }
         }
+        @Override public void onVirtualCableUnplug(BluetoothDevice device) {
+            if (ending || hid == null || !registered || peer == null) return;
+            if (peer.equals(device)) connectionLost("Das Zielgerät hat die Bluetooth-Eingabeverbindung aufgehoben.");
+        }
         public void onSetProtocol(BluetoothDevice device, byte protocol) {
             boolean boot = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE;
             if (device == null) {
