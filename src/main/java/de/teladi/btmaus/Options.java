@@ -34,6 +34,8 @@ public final class Options extends Activity {
     private KeyboardView keyboard;
     private Touchpad touchpad;
     private TextView status;
+    private BluetoothAdapter bluetoothAdapter;
+    private boolean bluetoothEnabled;
     private final ArrayList<BluetoothDevice> devices = new ArrayList<>();
     private String targetWithoutDevices;
     private boolean rendering, optionsVisible = true, showKeyboard, wasLinked;
@@ -61,6 +63,8 @@ public final class Options extends Activity {
             return;
         }
 
+        BluetoothManager bluetoothManager = getSystemService(BluetoothManager.class);
+        bluetoothAdapter = bluetoothManager == null ? null : bluetoothManager.getAdapter();
         targetWithoutDevices = getPreferences(0).getString("address", "");
         if (state != null) {
             targetWithoutDevices = state.getString(STATE_TARGET, targetWithoutDevices);
@@ -238,10 +242,9 @@ public final class Options extends Activity {
         if (target == null) return;
         String selectedAddress = targetAddress();
         devices.clear();
-        BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
-        boolean canListDevices = hasConnect() && adapter != null && adapter.isEnabled();
-        if (canListDevices) devices.addAll(adapter.getBondedDevices());
-        targetWithoutDevices = canListDevices ? "" : selectedAddress;
+        bluetoothEnabled = hasConnect() && bluetoothAdapter != null && bluetoothAdapter.isEnabled();
+        if (bluetoothEnabled) devices.addAll(bluetoothAdapter.getBondedDevices());
+        targetWithoutDevices = bluetoothEnabled ? "" : selectedAddress;
         devices.sort(Comparator.comparing(BluetoothDevice::getAddress));
         ArrayList<String> labels = new ArrayList<>();
         labels.add("Zielgerät auswählen …");
@@ -260,7 +263,7 @@ public final class Options extends Activity {
         if (keyboard == null) return;
         rendering = true;
         MouseService session = MouseService.session;
-        boolean linked = session != null && session.acceptsInput();
+        boolean linked = bluetoothEnabled && session != null && session.acceptsInput();
         if (linked && !wasLinked) optionsVisible = false;
         if (!linked && wasLinked) clearInputViews();
         wasLinked = linked;
@@ -269,10 +272,10 @@ public final class Options extends Activity {
         showOptions.setVisibility(linked ? View.VISIBLE : View.GONE);
         stop.setVisibility(session != null ? View.VISIBLE : View.GONE);
         role.setEnabled(session == null || linked || session.pairingReady);
-        boolean canSelect = session == null || session.pairingReady;
+        boolean canSelect = bluetoothEnabled && (session == null || session.pairingReady);
         target.setEnabled(canSelect);
         connect.setEnabled(canSelect && selectedDevice() != null);
-        discover.setEnabled(canSelect && hasConnect() && hasAdvertise());
+        discover.setEnabled(canSelect && hasAdvertise());
         discover.setText(session != null && session.pairingReady ? "Für Zielgeräte sichtbar machen" : "Kopplung vorbereiten");
         catPaws.setVisibility(current.mouse ? View.VISIBLE : View.GONE);
         enable.setEnabled(linked && current.mouse);
@@ -282,7 +285,10 @@ public final class Options extends Activity {
         mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
         keyboard.setVisibility(linked && current.keyboard && (current != Role.COMBO || showKeyboard) ? View.VISIBLE : View.GONE);
         String connectionStatus = session == null ? MouseService.status : session.activityStatus();
-        status.setText(hasConnect() ? connectionStatus : "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.");
+        if (!hasConnect()) connectionStatus = "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.";
+        else if (bluetoothAdapter == null) connectionStatus = "Dieses Gerät hat keinen Bluetooth-Adapter.";
+        else if (!bluetoothEnabled) connectionStatus = "Bluetooth einschalten, um ein Zielgerät zu verbinden.";
+        status.setText(connectionStatus);
         rendering = false;
     }
 
