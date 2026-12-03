@@ -558,8 +558,9 @@ public final class MouseService extends Service {
     private boolean send(int id, byte[] report) {
         try {
             if (hid != null && hid.sendReport(peer, id, report)) return true;
-        } catch (SecurityException ignored) {
-            // Android can revoke Nearby Devices while the service is running.
+        } catch (SecurityException denied) {
+            stop(BLUETOOTH_PERMISSION_REQUIRED);
+            return false;
         }
         stop("Bluetooth-Eingabe fehlgeschlagen. Bitte erneut verbinden.");
         return false;
@@ -714,11 +715,14 @@ public final class MouseService extends Service {
             unregisterReceiver(sessionEvents);
             clearTest();
             if (hid != null) {
-                if (linked) {
-                    if (role.mouse) hid.sendReport(peer, mouseId(), mouse(boot(), 0, 0, 0, 0));
-                    if (role.keyboard) hid.sendReport(peer, keyboardId(), keyboard(0, 0));
+                try {
+                    if (linked) {
+                        if (role.mouse) hid.sendReport(peer, mouseId(), mouse(boot(), 0, 0, 0, 0));
+                        if (role.keyboard) hid.sendReport(peer, keyboardId(), keyboard(0, 0));
+                    }
+                } finally {
+                    if (registrationRequested) hid.unregisterApp();
                 }
-                if (registrationRequested) hid.unregisterApp();
             }
         } catch (SecurityException ignored) {
             // The profile proxy is released even after a permission change.
