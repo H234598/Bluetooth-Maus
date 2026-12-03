@@ -312,6 +312,8 @@ public final class MouseService extends Service {
     void move(int x, int y, int wheel) {
         if (!linked || !role.mouse || ending) return;
         if (boot()) wheel = 0;
+        if (x == 0 && y == 0 && wheel == 0) return;
+        if (!finishTestMotionBeforeInput()) return;
         while (x != 0 || y != 0 || wheel != 0) {
             int dx = clamp(x), dy = clamp(y), scroll = clamp(wheel);
             if (!send(mouseId(), mouse(boot(), buttons, dx, dy, scroll))) return;
@@ -327,13 +329,17 @@ public final class MouseService extends Service {
         if (!linked || !role.mouse || ending) return;
         int nextButtons = down ? buttons | mask : buttons & ~mask;
         if (nextButtons == buttons) return;
-        if (down && outstanding > 0) {
-            timer.removeCallbacks(returnMotion);
-            if (!returnSteps()) return;
-            schedule();
-        }
+        if (down && !finishTestMotionBeforeInput()) return;
         buttons = nextButtons;
         send(mouseId(), mouseReport());
+    }
+
+    private boolean finishTestMotionBeforeInput() {
+        if (outstanding == 0) return true;
+        timer.removeCallbacks(returnMotion);
+        if (!returnSteps()) return false;
+        schedule();
+        return true;
     }
 
     void key(int modifiers, int usage) {
