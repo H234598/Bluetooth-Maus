@@ -11,6 +11,8 @@ import static de.teladi.btmaus.HidReports.*;
 public final class MouseService extends Service {
     static final String STOP = "stop";
     private static final String CHANNEL = "maustest";
+    private static final int CONNECTION_CHECK_MS = 3_000;
+    private static final int[] CONNECT_RETRY_DELAYS_MS = {3_000, 6_000, 12_000};
     static MouseService session;
     static String status = "Getrennt";
     static Runnable refresh;
@@ -27,11 +29,9 @@ public final class MouseService extends Service {
     private Role nextRole;
     private int buttons, modifiers, key, cycles;
     private byte keyboardLeds;
+    private int connectAttempts;
     private final Runnable timeout = () -> stop("Bluetooth antwortet nicht. Prüfe das HID-Profil und die Kopplung am Ziel.");
-    private final Runnable retry = () -> {
-        if (hid != null && !ending && !linked && nextRole == null
-                && hid.getConnectionState(peer) == BluetoothProfile.STATE_DISCONNECTED) hid.connect(peer);
-    };
+    private final Runnable checkConnection = this::checkConnection;
     private final Runnable begin = this::beginCycle;
     private final Runnable returnMotion = this::finishCycle;
     private int[][] pending;
@@ -105,11 +105,29 @@ public final class MouseService extends Service {
         }
         display("Verbinde mit " + peer.getName() + " …");
         armTimeout(45_000);
-        if (hid.getConnectionState(peer) == BluetoothProfile.STATE_CONNECTED) connected();
-        else {
-            hid.connect(peer);
-            timer.removeCallbacks(retry);
-            timer.postDelayed(retry, 3_000);
+        timer.removeCallbacks(checkConnection);
+        connectAttempts = 0;
+        checkConnection();
+    }
+
+    private void checkConnection() {
+        if (ending || linked || nextRole != null || hid == null || peer == null || !registered) return;
+        try {
+            int state = hid.getConnectionState(peer);
+            if (state == BluetoothProfile.STATE_CONNECTED) {
+                connected();
+                return;
+            }
+            int nextCheck = CONNECTION_CHECK_MS;
+            if (state == BluetoothProfile.STATE_DISCONNECTED && connectAttempts <= CONNECT_RETRY_DELAYS_MS.length) {
+                hid.connect(peer);
+                if (connectAttempts < CONNECT_RETRY_DELAYS_MS.length)
+                    nextCheck = CONNECT_RETRY_DELAYS_MS[connectAttempts];
+                connectAttempts++;
+            }
+            timer.postDelayed(checkConnection, nextCheck);
+        } catch (SecurityException e) {
+            stop("Bluetooth-Berechtigung fehlt. Erlaube „Geräte in der Nähe“.");
         }
     }
 
@@ -141,7 +159,7 @@ public final class MouseService extends Service {
         setTesting(false);
         releaseInput();
         if (ending) return;
-        timer.removeCallbacks(retry);
+        timer.removeCallbacks(checkConnection);
         nextRole = requested;
         linked = pairingReady = false;
         display("Wechsle zu „" + requested + "“ …");
@@ -181,11 +199,7 @@ public final class MouseService extends Service {
             if (state == BluetoothProfile.STATE_CONNECTED) connected();
             else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 if (linked) stop("Zielgerät getrennt.");
-                else {
-                    display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
-                    timer.removeCallbacks(retry);
-                    timer.postDelayed(retry, 3_000);
-                }
+                else display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
             }
         }
         public void onSetProtocol(BluetoothDevice device, byte protocol) {
@@ -253,7 +267,7 @@ public final class MouseService extends Service {
         linked = true;
         buttons = modifiers = key = 0;
         timer.removeCallbacks(timeout);
-        timer.removeCallbacks(retry);
+        timer.removeCallbacks(checkConnection);
         sendNeutralInput();
         if (!ending) display(peer.getName() + " · " + role);
     }
