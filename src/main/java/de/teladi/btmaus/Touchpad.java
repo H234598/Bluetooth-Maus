@@ -32,11 +32,12 @@ final class Touchpad extends TextView {
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
                 move(event, event.getActionIndex());
-                reset(event, -1);
+                // A failed send can end the gesture while the view handles this event.
+                if (fingers != 0) reset(event, -1);
                 break;
             case MotionEvent.ACTION_POINTER_UP:
                 if ((event.getFlags() & MotionEvent.FLAG_CANCELED) == 0) move(event, -1);
-                reset(event, event.getActionIndex());
+                if (fingers != 0) reset(event, event.getActionIndex());
                 break;
             case MotionEvent.ACTION_MOVE:
                 move(event, -1);
