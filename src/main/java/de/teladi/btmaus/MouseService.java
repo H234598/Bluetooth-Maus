@@ -175,13 +175,18 @@ public final class MouseService extends Service {
                 return START_NOT_STICKY;
             }
             preparing = address == null;
-            if (!preparing) peer = adapter.getRemoteDevice(address);
+            if (!preparing) {
+                peer = requireBondedTarget(address);
+                if (peer == null) return START_NOT_STICKY;
+            }
             display("Öffne Bluetooth-HID-Profil …");
             armTimeout(45_000, "Android hat das Bluetooth-HID-Profil auf diesem Sender nicht bereitgestellt.");
             if (!adapter.getProfileProxy(this, listener, BluetoothProfile.HID_DEVICE))
                 stop("HID-Geräteprofil auf diesem Sender nicht verfügbar.");
-        } catch (SecurityException | IllegalArgumentException e) {
-            stop("Bluetooth-Berechtigung oder Zielgerät fehlt.");
+        } catch (SecurityException denied) {
+            stop(BLUETOOTH_PERMISSION_REQUIRED);
+        } catch (IllegalArgumentException invalid) {
+            stop("Bluetooth-Rolle oder Zielgerät ungültig. Bitte neu auswählen.");
         }
         return START_NOT_STICKY;
     }
@@ -201,12 +206,16 @@ public final class MouseService extends Service {
         if (pairingReady) armTimeout(240_000, "Die Kopplungsvorbereitung ist abgelaufen. Starte sie bei Bedarf erneut.");
     }
 
-    private void selectPeer(String address) {
+    private BluetoothDevice requireBondedTarget(String address) {
         BluetoothDevice target = adapter.getRemoteDevice(address);
-        if (target.getBondState() != BluetoothDevice.BOND_BONDED) {
-            stop("Bitte das Zielgerät zuerst koppeln.");
-            return;
-        }
+        if (target.getBondState() == BluetoothDevice.BOND_BONDED) return target;
+        stop("Bitte das Zielgerät zuerst koppeln.");
+        return null;
+    }
+
+    private void selectPeer(String address) {
+        BluetoothDevice target = requireBondedTarget(address);
+        if (target == null) return;
         peer = target;
         preparing = pairingReady = false;
         waitingForTarget = false;
