@@ -136,7 +136,7 @@ final class KeyboardView extends LinearLayout {
             case MotionEvent.ACTION_DOWN:
                 MouseService session = MouseService.session;
                 if (session == null) return false;
-                if (pressed != null) break;
+                if (pressed != null) releaseKey(pressed);
                 pressed = button;
                 pressedPointer = event.getPointerId(0);
                 pressedSession = session;
