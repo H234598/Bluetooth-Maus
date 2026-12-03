@@ -14,34 +14,50 @@ final class KeyboardView extends LinearLayout {
     private int pressedPointer = -1;
     private MouseService pressedSession;
 
-    KeyboardView(Context context) {
+    KeyboardView(Context context, boolean compact) {
         super(context);
-        setOrientation(VERTICAL);
-        LinearLayout row = row();
+        setOrientation(compact ? HORIZONTAL : VERTICAL);
+        setBaselineAligned(false);
+        LinearLayout typing = compact ? column(3) : this;
+        LinearLayout controls = compact ? column(2) : this;
+        if (compact) typing.setPaddingRelative(0, 0, Math.round(8 * getResources().getDisplayMetrics().density), 0);
+
+        LinearLayout row = row(typing);
         for (int i = 0; i < 10; i++) addKey(row, Integer.toString((i + 1) % 10), 0x1e + i, 0);
-        letters("QWERTZUIOP");
-        row = letters("ASDFGHJKL");
+        letters(typing, "QWERTZUIOP");
+        row = letters(typing, "ASDFGHJKL");
         addKey(row, "Ö", 0x33, 0);
         addKey(row, "Ä", 0x34, 0);
-        row = letters("YXCVBNM");
+        row = letters(typing, "YXCVBNM");
         addKey(row, "Ü", 0x2f, 0);
         addKey(row, "ß", 0x2d, 0);
         addKey(row, "@", 0x14, 0x40);
-        row = row();
-        addModifier(row, "Strg", 1);
-        addModifier(row, "Umschalt", 2);
-        addModifier(row, "Alt", 4);
-        addModifier(row, "AltGr", 0x40);
-        addKey(row, "Leer", 0x2c, 0);
-        addKey(row, "Eingabe", 0x28, 0);
-        row = row();
-        addKey(row, "Esc", 0x29, 0);
-        addKey(row, "Tab", 0x2b, 0);
-        addKey(row, "←", 0x50, 0);
-        addKey(row, "↑", 0x52, 0);
-        addKey(row, "↓", 0x51, 0);
-        addKey(row, "→", 0x4f, 0);
-        addKey(row, "⌫", 0x2a, 0);
+
+        LinearLayout modifiersRow = row(controls);
+        addModifier(modifiersRow, "Strg", 1);
+        addModifier(modifiersRow, "Umschalt", 2);
+        addModifier(modifiersRow, "Alt", 4);
+        addModifier(modifiersRow, "AltGr", 0x40);
+        LinearLayout editing = compact ? row(controls) : modifiersRow;
+        addKey(editing, "Leer", 0x2c, 0);
+        addKey(editing, "Eingabe", 0x28, 0);
+
+        LinearLayout arrows = row(controls);
+        LinearLayout shortcut = compact ? editing : arrows;
+        addKey(shortcut, "Esc", 0x29, 0);
+        addKey(shortcut, "Tab", 0x2b, 0);
+        addKey(arrows, "←", 0x50, 0);
+        addKey(arrows, "↑", 0x52, 0);
+        addKey(arrows, "↓", 0x51, 0);
+        addKey(arrows, "→", 0x4f, 0);
+        addKey(shortcut, "⌫", 0x2a, 0);
+    }
+
+    private LinearLayout column(int weight) {
+        LinearLayout column = new LinearLayout(getContext());
+        column.setOrientation(VERTICAL);
+        addView(column, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, weight));
+        return column;
     }
 
     void reset() {
@@ -53,14 +69,14 @@ final class KeyboardView extends LinearLayout {
         activeModifiers = 0;
     }
 
-    private LinearLayout row() {
+    private LinearLayout row(LinearLayout column) {
         LinearLayout row = new LinearLayout(getContext());
-        addView(row);
+        column.addView(row);
         return row;
     }
 
-    private LinearLayout letters(String labels) {
-        LinearLayout row = row();
+    private LinearLayout letters(LinearLayout column, String labels) {
+        LinearLayout row = row(column);
         for (char letter : labels.toCharArray()) {
             char usage = letter == 'Y' ? 'Z' : letter == 'Z' ? 'Y' : letter;
             addKey(row, String.valueOf(letter), 4 + usage - 'A', 0);

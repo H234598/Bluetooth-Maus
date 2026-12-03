@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -67,6 +68,8 @@ public final class Options extends Activity {
             wasLinked = state.getBoolean(STATE_LINKED);
         }
 
+        Configuration configuration = getResources().getConfiguration();
+        boolean compactKeyboard = configuration.screenWidthDp >= 600 && configuration.screenHeightDp <= 420;
         LinearLayout actions = new LinearLayout(this);
         box.addView(actions);
         showOptions = action(actions, "Optionen", v -> { optionsVisible = !optionsVisible; render(); });
@@ -138,7 +141,7 @@ public final class Options extends Activity {
             MouseService session = MouseService.session;
             if (!rendering && session != null) session.setTesting(checked);
         });
-        changeInput = action(box, "Tastatur anzeigen", v -> {
+        changeInput = action(compactKeyboard ? actions : box, "Tastatur anzeigen", v -> {
             releaseInput();
             showKeyboard = !showKeyboard;
             render();
@@ -165,7 +168,7 @@ public final class Options extends Activity {
             int viewport = scroll.getHeight() - scroll.getPaddingTop() - scroll.getPaddingBottom();
             int controls = status.getHeight() + actions.getHeight() + buttons.getHeight()
                 + box.getPaddingTop() + box.getPaddingBottom();
-            if (changeInput.getVisibility() == View.VISIBLE) controls += changeInput.getHeight();
+            if (!compactKeyboard && changeInput.getVisibility() == View.VISIBLE) controls += changeInput.getHeight();
 
             int textHeight = touchpad.getLineHeight() * touchpad.getLineCount();
             int minTouchpadHeight = Math.min(maxTouchpadHeight, Math.max(dp(72), textHeight));
@@ -178,7 +181,7 @@ public final class Options extends Activity {
         scroll.addOnLayoutChangeListener(fitTouchpad);
         box.addOnLayoutChangeListener(fitTouchpad);
 
-        keyboard = new KeyboardView(this);
+        keyboard = new KeyboardView(this, compactKeyboard);
         box.addView(keyboard);
         if (Build.VERSION.SDK_INT >= 31 && (!hasConnect() || !hasAdvertise())) requestPermissions(
             Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.POST_NOTIFICATIONS}
