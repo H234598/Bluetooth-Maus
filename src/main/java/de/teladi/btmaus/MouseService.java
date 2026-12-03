@@ -244,7 +244,12 @@ public final class MouseService extends Service {
             @Override public void execute(Runnable event) {
                 main.execute(() -> {
                     // A previous registration may still have callbacks queued on the main thread.
-                    if (hidCallbackExecutor == this && !ending) event.run();
+                    if (hidCallbackExecutor != this || ending) return;
+                    try {
+                        event.run();
+                    } catch (SecurityException denied) {
+                        stop(BLUETOOTH_PERMISSION_REQUIRED);
+                    }
                 });
             }
         };
@@ -391,11 +396,7 @@ public final class MouseService extends Service {
 
     private void handleReport(BluetoothDevice device, Runnable handle) {
         if (hid == null || ending || device == null || !registered) return;
-        try {
-            handle.run();
-        } catch (SecurityException e) {
-            stop(BLUETOOTH_PERMISSION_REQUIRED);
-        }
+        handle.run();
     }
 
     private boolean isReportHost(BluetoothDevice device) {
