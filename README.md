@@ -16,7 +16,7 @@ Die Rolle lässt sich in den Optionen bei laufender Verbindung ändern. Android 
 
 Aktiviere **Zufällige Mausbewegung testen** in den Optionen der Rollen mit Maus. Alle zwei bis fünf Minuten sendet die App zwei zufällige Bewegungen über je zwei bis vier relative HID-Einheiten. Nach einer eingeplanten Pause von 5 bis 100 Millisekunden folgen beide Gegenbewegungen in umgekehrter Reihenfolge. Die Summe der rohen Bewegungen ist null. Trifft während der Pause eine manuelle Zeigerbewegung, ein Scrollschritt oder ein Maustastendruck ein, sendet die App zuerst die ausstehenden Gegenbewegungen. Zeigerbeschleunigung, Bildschirmrand und Bluetooth beeinflussen die sichtbare Strecke und die gemessene Zeit.
 
-Der Android-Vordergrunddienst führt den Test auch bei ausgeschaltetem Bildschirm fort, solange Bluetooth verbunden bleibt. Während des Tests hält er die CPU aktiv und erhöht dadurch den Stromverbrauch. Der Schalter beendet die Testbewegungen. **Trennen** beendet die gesamte Sitzung.
+Der Android-Vordergrunddienst führt den Test auch bei ausgeschaltetem Bildschirm fort, solange Bluetooth verbunden bleibt. Die App zeigt die geplante lokale Uhrzeit des nächsten Impulses. In der Android-Benachrichtigung zählt ein Countdown bis dahin herunter. Hältst du zum geplanten Zeitpunkt eine Maustaste gedrückt, wartet der Test auf die Freigabe. Während des Tests hält der Dienst die CPU aktiv und erhöht dadurch den Stromverbrauch. Der Schalter beendet die Testbewegungen. **Trennen** beendet die gesamte Sitzung.
 
 ## APK und lokaler Build
 

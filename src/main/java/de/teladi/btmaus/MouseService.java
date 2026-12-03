@@ -4,6 +4,7 @@ import android.app.*;
 import android.bluetooth.*;
 import android.content.*;
 import android.os.*;
+import android.text.format.DateFormat;
 import android.util.Log;
 import java.util.Random;
 import static de.teladi.btmaus.HidReports.*;
@@ -39,6 +40,7 @@ public final class MouseService extends Service {
     private final Runnable returnMotion = this::finishCycle;
     private int[][] pending;
     private int outstanding;
+    private long nextCycleUptime;
 
     private void display(String text) {
         status = text;
@@ -50,11 +52,24 @@ public final class MouseService extends Service {
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Options.class), flags);
         Intent stop = new Intent(this, MouseService.class).setAction(STOP);
-        return new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("Bluetooth-Maus und Tastatur").setContentText(status).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true)
             .addAction(new Notification.Action.Builder(null, "Trennen",
-                PendingIntent.getService(this, 1, stop, flags)).build()).build();
+                PendingIntent.getService(this, 1, stop, flags)).build());
+        long due = nextCycleWallTime();
+        if (due != 0) builder.setWhen(due).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
+        return builder.build();
+    }
+
+    String activityStatus() {
+        long due = nextCycleWallTime();
+        return due == 0 ? status : status + " · geplant um " + DateFormat.format("HH:mm:ss", due);
+    }
+
+    private long nextCycleWallTime() {
+        if (nextCycleUptime == 0 || ending) return 0;
+        return System.currentTimeMillis() + Math.max(0, nextCycleUptime - SystemClock.uptimeMillis());
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
@@ -403,6 +418,7 @@ public final class MouseService extends Service {
 
     private void clearTest() {
         testing = false;
+        nextCycleUptime = 0;
         timer.removeCallbacks(begin);
         timer.removeCallbacks(returnMotion);
         if (wake != null && wake.isHeld()) wake.release();
@@ -410,9 +426,13 @@ public final class MouseService extends Service {
     }
 
     private void schedule() {
-        int delay = motion.intervalMs();
-        display(peer.getName() + " · " + role + " · Testzyklen " + cycles + " · nächster in " + (delay / 1000) + " s");
-        timer.postDelayed(begin, delay);
+        nextCycleUptime = SystemClock.uptimeMillis() + motion.intervalMs();
+        timer.postAtTime(begin, nextCycleUptime);
+        display(testStatus());
+    }
+
+    private String testStatus() {
+        return peer.getName() + " · " + role + " · Testzyklen " + cycles;
     }
 
     private boolean sendStep(int[] delta) {
@@ -420,7 +440,13 @@ public final class MouseService extends Service {
     }
 
     private void beginCycle() {
-        if (buttons != 0) { timer.postDelayed(begin, 500); return; }
+        boolean scheduled = nextCycleUptime != 0;
+        nextCycleUptime = 0;
+        if (buttons != 0) {
+            if (scheduled) display(testStatus() + " · wartet auf Freigabe der Maustasten");
+            timer.postDelayed(begin, 500);
+            return;
+        }
         pending = motion.path();
         if (!sendStep(pending[0])) return;
         outstanding = 1;

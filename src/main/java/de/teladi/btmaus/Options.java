@@ -281,7 +281,8 @@ public final class Options extends Activity {
         changeInput.setText(showKeyboard ? "Touchpad anzeigen" : "Tastatur anzeigen");
         mouse.setVisibility(linked && current.mouse && (current != Role.COMBO || !showKeyboard) ? View.VISIBLE : View.GONE);
         keyboard.setVisibility(linked && current.keyboard && (current != Role.COMBO || showKeyboard) ? View.VISIBLE : View.GONE);
-        status.setText(hasConnect() ? MouseService.status : "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.");
+        String connectionStatus = session == null ? MouseService.status : session.activityStatus();
+        status.setText(hasConnect() ? connectionStatus : "Erlaube „Geräte in der Nähe“ in den App-Berechtigungen.");
         rendering = false;
     }
 
