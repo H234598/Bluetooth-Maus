@@ -19,10 +19,13 @@ mkdir "$scratch"/{classes,dex,tests}
 javac --release 8 -d "$scratch/tests" src/main/java/de/teladi/btmaus/{Motion,HidReports}.java tests/{MotionCheck,HidReportsCheck}.java
 java -ea -cp "$scratch/tests" de.teladi.btmaus.MotionCheck
 java -ea -cp "$scratch/tests" de.teladi.btmaus.HidReportsCheck
-javac --release 8 -classpath "$platform" -d "$scratch/classes" src/main/java/de/teladi/btmaus/*.java
+"$tools/aapt2" compile --dir src/main/res -o "$scratch/resources.zip"
+"$tools/aapt2" link -I "$platform" --manifest src/main/AndroidManifest.xml --java "$scratch" \
+    -o "$scratch/base.apk" "$scratch/resources.zip"
+javac --release 8 -classpath "$platform" -d "$scratch/classes" \
+    "$scratch/de/teladi/btmaus/R.java" src/main/java/de/teladi/btmaus/*.java
 jar cf "$scratch/classes.jar" -C "$scratch/classes" .
 "$tools/d8" --min-api 23 --lib "$platform" --output "$scratch/dex" "$scratch/classes.jar"
-"$tools/aapt2" link -I "$platform" --manifest src/main/AndroidManifest.xml -o "$scratch/base.apk"
 zip -qj "$scratch/base.apk" "$scratch/dex/classes.dex"
 "$tools/zipalign" -f 4 "$scratch/base.apk" "$scratch/aligned.apk"
 "$tools/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --out "$apk" "$scratch/aligned.apk"

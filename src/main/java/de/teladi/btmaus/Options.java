@@ -13,7 +13,6 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.*;
 import java.util.ArrayList;
@@ -22,7 +21,9 @@ import de.teladi.btmaus.HidReports.Role;
 
 public final class Options extends Activity {
     private Spinner target, role;
-    private Switch enable;
+    private static final String CAT_PAWS = "cat_paws";
+    private Switch enable, catPaws;
+    private MouseButton leftMouse, rightMouse;
     private Button discover, connect, stop, showOptions, changeInput;
     private LinearLayout settings, mouse;
     private KeyboardView keyboard;
@@ -104,6 +105,11 @@ public final class Options extends Activity {
         });
         action(settings, "Bluetooth-Einstellungen", v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
 
+        catPaws = new Switch(this);
+        catPaws.setText("Katzenpfoten als Maustasten");
+        catPaws.setChecked(getPreferences(0).getBoolean(CAT_PAWS, false));
+        settings.addView(catPaws);
+
         enable = new Switch(this);
         enable.setText("Zufällige Mausbewegung testen");
         settings.addView(enable);
@@ -122,8 +128,15 @@ public final class Options extends Activity {
         mouse.addView(new Touchpad(this), new LinearLayout.LayoutParams(-1, dp(240)));
         LinearLayout buttons = new LinearLayout(this);
         mouse.addView(buttons);
-        mouseButton(buttons, "Linke Maustaste", 1);
-        mouseButton(buttons, "Rechte Maustaste", 2);
+        leftMouse = new MouseButton(this, "Linke Maustaste", 1);
+        rightMouse = new MouseButton(this, "Rechte Maustaste", 2);
+        buttons.addView(leftMouse, new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(rightMouse, new LinearLayout.LayoutParams(0, -2, 1));
+        applyMouseAppearance(catPaws.isChecked());
+        catPaws.setOnCheckedChangeListener((button, checked) -> {
+            getPreferences(0).edit().putBoolean(CAT_PAWS, checked).apply();
+            applyMouseAppearance(checked);
+        });
         keyboard = new KeyboardView(this);
         box.addView(keyboard);
         if (Build.VERSION.SDK_INT >= 31 && (!hasConnect() || !hasAdvertise())) requestPermissions(
@@ -144,30 +157,9 @@ public final class Options extends Activity {
         return button;
     }
 
-    private void mouseButton(LinearLayout row, String label, int mask) {
-        Button button = action(row, label, v -> {
-            MouseService session = MouseService.session;
-            if (session != null) { session.button(mask, true); session.button(mask, false); }
-        });
-        button.setOnTouchListener((v, event) -> {
-            MouseService session = MouseService.session;
-            if (session == null) return false;
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    v.setPressed(true);
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
-                    session.button(mask, true);
-                    break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    v.setPressed(false);
-                    session.button(mask, false);
-                    break;
-                default:
-                    break;
-            }
-            return true;
-        });
+    private void applyMouseAppearance(boolean paw) {
+        leftMouse.setPaw(paw);
+        rightMouse.setPaw(paw);
     }
 
     private Role preferredRole() {
@@ -213,7 +205,7 @@ public final class Options extends Activity {
         MouseService session = MouseService.session;
         boolean linked = session != null && session.linked;
         if (linked && !wasLinked) optionsVisible = false;
-        if (!linked && wasLinked) keyboard.reset();
+        if (!linked && wasLinked) clearInputViews();
         wasLinked = linked;
         Role current = linked ? session.role : preferredRole();
         settings.setVisibility(!linked || optionsVisible ? View.VISIBLE : View.GONE);
@@ -225,6 +217,7 @@ public final class Options extends Activity {
         connect.setEnabled(canSelect && !devices.isEmpty());
         discover.setEnabled(canSelect && hasConnect() && hasAdvertise());
         discover.setText(session != null && session.pairingReady ? "Für Zielgeräte sichtbar machen" : "Kopplung vorbereiten");
+        catPaws.setVisibility(current.mouse ? View.VISIBLE : View.GONE);
         enable.setEnabled(linked && current.mouse);
         enable.setChecked(linked && session.testing);
         changeInput.setVisibility(linked && current == Role.COMBO ? View.VISIBLE : View.GONE);
@@ -235,8 +228,15 @@ public final class Options extends Activity {
         rendering = false;
     }
 
+    private void clearInputViews() {
+        if (keyboard == null) return;
+        keyboard.reset();
+        leftMouse.clearPress();
+        rightMouse.clearPress();
+    }
+
     private void releaseInput() {
-        if (keyboard != null) keyboard.reset();
+        clearInputViews();
         if (MouseService.session != null) MouseService.session.releaseInput();
     }
 
