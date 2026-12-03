@@ -171,7 +171,7 @@ public final class MouseService extends Service {
         }
         public void onServiceDisconnected(int profile) {
             hid = null;
-            stop("Bluetooth-Dienst getrennt.");
+            connectionLost("Bluetooth-Dienst getrennt.");
         }
     };
 
@@ -218,7 +218,7 @@ public final class MouseService extends Service {
                 timer.removeCallbacks(switchProfile);
                 hidFlushUntil = 0;
                 registrationRequested = false;
-                if (nextRole == null) { stop("Android hat das HID-Profil abgemeldet."); return; }
+                if (nextRole == null) { connectionLost("Android hat das HID-Profil abgemeldet."); return; }
                 role = nextRole;
                 nextRole = null;
                 register();
@@ -244,7 +244,7 @@ public final class MouseService extends Service {
             }
             if (state == BluetoothProfile.STATE_CONNECTED) connected();
             else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                if (linked) stop("Zielgerät getrennt.");
+                if (linked) connectionLost("Zielgerät getrennt.");
                 else display("Warte auf " + role + ". Am Ziel HID verbinden oder bei veraltetem Profil neu koppeln.");
             }
         }
@@ -500,6 +500,11 @@ public final class MouseService extends Service {
 
     private void stop(String message) {
         stop(message, false);
+    }
+
+    private void connectionLost(String message) {
+        linked = pairingReady = false;
+        stop(message);
     }
 
     private void stop(String message, boolean userRequested) {
