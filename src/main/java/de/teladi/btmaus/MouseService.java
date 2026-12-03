@@ -543,13 +543,11 @@ public final class MouseService extends Service {
         if (userRequested && linked) flushPendingInput();
         if (ending) return;
         ending = true;
+        if (userRequested) linked = pairingReady = false;
         timer.removeCallbacksAndMessages(null);
         if (userRequested && hidFlushUntil > SystemClock.uptimeMillis()) {
             display("Trenne …");
-            timer.postAtTime(() -> {
-                linked = false;
-                finishStop(message);
-            }, hidFlushUntil);
+            timer.postAtTime(() -> finishStop(message), hidFlushUntil);
         } else {
             finishStop(message);
         }
