@@ -187,10 +187,15 @@ public final class MouseService extends Service {
     }
 
     static String deviceLabel(BluetoothDevice device) {
-        String alias = Build.VERSION.SDK_INT >= 30 ? device.getAlias() : null;
-        if (alias != null && !alias.trim().isEmpty()) return alias;
-        String name = device.getName();
-        return name == null || name.trim().isEmpty() ? device.getAddress() : name;
+        try {
+            String alias = Build.VERSION.SDK_INT >= 30 ? device.getAlias() : null;
+            if (alias != null && !alias.trim().isEmpty()) return alias;
+            String name = device.getName();
+            if (name != null && !name.trim().isEmpty()) return name;
+        } catch (SecurityException ignored) {
+            // Permission can change after the app obtains a device object.
+        }
+        return device.getAddress();
     }
 
     private void checkConnection() {
