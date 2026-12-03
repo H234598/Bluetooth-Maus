@@ -453,7 +453,10 @@ public final class MouseService extends Service {
         timer.removeCallbacks(timeout);
         timer.removeCallbacks(checkConnection);
         sendInputState();
-        if (!ending) display(connectedStatus());
+        if (ending) return;
+        getSharedPreferences(Options.PREFERENCES, MODE_PRIVATE).edit()
+            .putString(Options.LAST_CONNECTED_ADDRESS, peer.getAddress()).apply();
+        display(connectedStatus());
     }
 
     void move(int x, int y, int wheel) {

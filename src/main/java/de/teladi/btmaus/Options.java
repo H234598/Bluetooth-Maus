@@ -21,6 +21,8 @@ import java.util.Comparator;
 import de.teladi.btmaus.HidReports.Role;
 
 public final class Options extends Activity {
+    static final String PREFERENCES = "Options";
+    static final String LAST_CONNECTED_ADDRESS = "address";
     private Spinner target, role;
     private static final String STATE_TARGET = "targetAddress";
     private static final String STATE_OPTIONS = "optionsVisible";
@@ -69,7 +71,7 @@ public final class Options extends Activity {
 
         BluetoothManager bluetoothManager = getSystemService(BluetoothManager.class);
         bluetoothAdapter = bluetoothManager == null ? null : bluetoothManager.getAdapter();
-        targetWithoutDevices = getPreferences(0).getString("address", "");
+        targetWithoutDevices = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(LAST_CONNECTED_ADDRESS, "");
         if (state != null) {
             targetWithoutDevices = state.getString(STATE_TARGET, targetWithoutDevices);
             optionsVisible = state.getBoolean(STATE_OPTIONS, true);
@@ -122,9 +124,7 @@ public final class Options extends Activity {
         connect = action(settings, "Verbinden", v -> {
             BluetoothDevice selected = selectedDevice();
             if (selected == null) return;
-            String address = selected.getAddress();
-            getPreferences(0).edit().putString("address", address).apply();
-            startForegroundService(service().putExtra("address", address));
+            startForegroundService(service().putExtra("address", selected.getAddress()));
         });
         target.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int index, long id) {
