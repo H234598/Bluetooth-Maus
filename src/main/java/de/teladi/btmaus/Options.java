@@ -215,8 +215,14 @@ public final class Options extends Activity {
         return Role.valueOf(getPreferences(0).getString("role", Role.MOUSE.name()));
     }
 
+    private Role selectedRole() {
+        return (Role) role.getSelectedItem();
+    }
+
     private Intent service() {
-        return new Intent(this, MouseService.class).putExtra("role", preferredRole().name());
+        String selection = selectedRole().name();
+        getPreferences(0).edit().putString("role", selection).apply();
+        return new Intent(this, MouseService.class).putExtra("role", selection);
     }
 
     private boolean hasConnect() {
@@ -267,7 +273,7 @@ public final class Options extends Activity {
         if (linked && !wasLinked) optionsVisible = false;
         if (!linked && wasLinked) clearInputViews();
         wasLinked = linked;
-        Role current = linked ? session.role : preferredRole();
+        Role current = linked ? session.role : selectedRole();
         settings.setVisibility(!linked || optionsVisible ? View.VISIBLE : View.GONE);
         showOptions.setVisibility(linked ? View.VISIBLE : View.GONE);
         stop.setVisibility(session != null ? View.VISIBLE : View.GONE);
